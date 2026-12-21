@@ -82,7 +82,8 @@ Every option explained, forks and what the app sets up: [docs/usage.md](docs/usa
 
 With [Rust](https://rustup.rs): `cargo build --release`; the app is then
 `target/release/soulshale-builder`. CI checks `cargo fmt --check`,
-`cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and
+`cargo clippy --locked --all-targets -- -D warnings` (also with
+`--target x86_64-pc-windows-gnu`), `cargo test --locked` and
 `cargo deny --locked --all-features check`. Releases, code signing and how to verify a download:
 [docs/releases.md](docs/releases.md).
 

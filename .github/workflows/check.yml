@@ -1,7 +1,8 @@
 name: Check
 
-# Formatting, clippy and the tests, and the dependencies' licences and advisories (deny.toml), on
-# every push to main and every pull request.
+# Formatting, clippy and the tests, clippy of the Windows code (cfg(windows), the windows-sys calls)
+# and the dependencies' licences and advisories (deny.toml), on every push to main and every pull
+# request.
 on:
   push:
     branches: [main]
@@ -43,6 +44,28 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  # The Windows-only code on Linux: x86_64-pc-windows-gnu with MinGW for the C parts of the
+  # dependencies (ring); the release builds the MSVC target from the same code.
+  windows:
+    name: Clippy for Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-windows-gnu-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal && rustup target add x86_64-pc-windows-gnu
+      - run: command -v x86_64-w64-mingw32-gcc || { sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-x86-64; }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-gnu
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warnings
 
   dependencies:
     name: Dependencies
