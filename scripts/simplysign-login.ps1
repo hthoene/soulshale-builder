@@ -12,7 +12,7 @@ codes can lock the Certum account. The account and the secret come from environm
 and are never printed; the code is masked in the workflow log.
 
 Environment: CERTUM_SIMPLYSIGN_USER (the SimplySign account e-mail), CERTUM_TOTP_URI (the
-otpauth:// URI of the QR code, or its Base32 secret). README.md, "Signing".
+otpauth:// URI of the QR code, or its Base32 secret). docs/releases.md, "Signing".
 #>
 # Write-Host on purpose: progress for the workflow log, no pipeline output.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]
@@ -178,7 +178,7 @@ while (@(Get-SigningCertificate).Count -eq 0) {
     if ((Get-Date) -gt $deadline) { throw "No code signing certificate in Cert:\CurrentUser\My $TimeoutSeconds s after the login." }
     if (@(Get-AppWindow | Where-Object { $_ -ne $login }).Count -gt 0) {
         if ($submits -ge $MaxSubmits) {
-            throw "SimplySign rejected the login $submits times; stopped so the account is not locked. Check CERTUM_SIMPLYSIGN_USER and CERTUM_TOTP_URI (README.md, 'Signing')."
+            throw "SimplySign rejected the login $submits times; stopped so the account is not locked. Check CERTUM_SIMPLYSIGN_USER and CERTUM_TOTP_URI (docs/releases.md, 'Signing')."
         }
         Write-Host 'Login dialog shows a message (rejected code or update question); closing it and retrying with a new code'
         if (Close-Popup $login) { Submit-Login -TokenOnly }

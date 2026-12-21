@@ -1,0 +1,50 @@
+# cargo-deny: licences, advisories, bans and sources. Run with `cargo deny check`.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# Merged into zbus 6 and so marked unmaintained; they come only through egui's accessibility
+# (accesskit_unix, zbus 5) and go once egui moves to zbus 6.
+ignore = [
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: through egui's accesskit (zbus 5), no upgrade yet" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: through egui's accesskit (zbus 5), no upgrade yet" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: through egui's accesskit (zbus 5), no upgrade yet" },
+]
+
+[licenses]
+version = 2
+# Permissive licences, the fonts egui embeds (OFL-1.1, Ubuntu-font-1.0) and MPL-2.0 (file-level,
+# unmodified: option-ext through dirs).
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

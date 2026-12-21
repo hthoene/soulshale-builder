@@ -20,7 +20,7 @@ An archive whose soulshale-builder.exe already has a valid signature is left as 
 executable is still replaced if that one is unsigned), so the script can run again after a
 failure.
 
-Steps and prerequisites: README.md, "Signing".
+Steps and prerequisites: docs/releases.md, "Signing".
 
 .PARAMETER ArchiveDir
 A folder with soulshale-builder-windows-*.zip archives (and their soulshale-builder-windows-*.exe) to sign
