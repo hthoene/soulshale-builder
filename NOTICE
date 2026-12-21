@@ -1,0 +1,13 @@
+Soulshale Builder
+Copyright 2026 Hannes Thöne
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Minecraft is a trademark of Mojang AB. Soulshale is not an official Minecraft product and is
+not approved by, associated with or endorsed by Mojang or Microsoft.
+
+Third-party software
+--------------------
+- The app ships the Inter font (https://rsms.me/inter, Copyright (c) 2016 The Inter Project
+  Authors, SIL Open Font License 1.1; assets/Inter-LICENSE.txt) inside its binary.
+- Its Rust dependencies are listed in Cargo.lock.

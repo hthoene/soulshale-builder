@@ -1,0 +1,28 @@
+# Keeps the pinned GitHub Actions (commit SHAs, version in the comment) and the Rust dependencies
+# current. Pull requests go to main.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Major versions often change inputs or behaviour and need workflow changes: they come in their
+    # own pull request, apart from the minor and patch updates.
+    groups:
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      cargo:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

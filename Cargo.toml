@@ -3,6 +3,7 @@ name = "soulshale-builder"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
+repository = "https://github.com/hthoene/soulshale-builder"
 description = "A small window app that builds a Soulshale version from a branch into a server folder."
 publish = false
 
@@ -31,10 +32,7 @@ lto = "thin"
 codegen-units = 4
 strip = true
 
-# Its own workspace: the server's workspace never builds the window toolkit.
-[workspace]
-
-# The clean code rules of the server workspace (its own workspace does not inherit them).
+# Clean code: no unwrap, expect or panic outside tests; short functions (clippy.toml).
 [lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"

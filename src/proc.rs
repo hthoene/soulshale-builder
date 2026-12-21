@@ -9,9 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// A background thread. The server's rule for its threads (clippy.toml: every one through
-/// soulshale_platform with a fixed stack) is not for this desktop app.
-#[allow(clippy::disallowed_methods)]
+/// A background thread.
 pub fn spawn(f: impl FnOnce() + Send + 'static) {
     std::thread::spawn(f);
 }

@@ -1,6 +1,6 @@
 //! Soulshale Builder: a small window that builds a Soulshale version (a branch, optionally a
 //! commit) into a server folder, optionally with the matching Open Bukkit Layer, and sets up
-//! everything the build needs in the user's profile (docs/builder.md).
+//! everything the build needs in the user's profile (README.md).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
@@ -22,8 +22,8 @@ mod worker;
 
 use eframe::egui;
 
-/// The project's logo (docs/assets/logo.svg).
-const LOGO_SVG: &[u8] = include_bytes!("../../../docs/assets/logo.svg");
+/// The project's logo (assets/logo.svg).
+const LOGO_SVG: &[u8] = include_bytes!("../assets/logo.svg");
 
 /// The logo rendered at `px` × `px`: premultiplied RGBA.
 fn logo_pixels(px: u32) -> Option<resvg::tiny_skia::Pixmap> {
