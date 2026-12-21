@@ -26,15 +26,11 @@
   <a href="#download">Download</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#building-from-source">Building</a> ·
-  <a href="#license">License</a> ·
-  <a href="https://github.com/hthoene/soulshale-builder/releases/latest">Downloads</a>
+  <a href="#license">License</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/start.png" width="210" alt="The start view: version, server folder, Bukkit layer and build type">
-  <img src="docs/images/version.png" width="210" alt="Choosing the version: the branches of the repository, with search">
-  <img src="docs/images/build.png" width="210" alt="A running build: the steps Source, Setup, Server, Layer and Install">
-  <img src="docs/images/done.png" width="210" alt="A finished build with Open folder and Start server">
+  <img src="docs/images/done.png" width="420" alt="Soulshale Builder after a finished build, with Open folder and Start server">
 </p>
 
 It builds the [Soulshale](https://github.com/hthoene/soulshale) server you choose, the newest
