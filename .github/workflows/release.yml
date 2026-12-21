@@ -1,6 +1,6 @@
 name: Release
 
-# The builder's releases (README.md, "Releases"): one zip per platform,
+# The builder's releases (docs/releases.md): one zip per platform,
 # soulshale-builder-<os>-<arch>.zip, holding the app, LICENSE, NOTICE and the font's licence.
 #
 # Only a pushed tag v<version> (the version of Cargo.toml) publishes; a manual run is a dry run on

@@ -1,6 +1,6 @@
 //! Soulshale Builder: a small window that builds a Soulshale version (a branch, optionally a
 //! commit) into a server folder, optionally with the matching Open Bukkit Layer, and sets up
-//! everything the build needs in the user's profile (README.md).
+//! everything the build needs in the user's profile (docs/usage.md).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
