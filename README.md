@@ -22,65 +22,59 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> ·
-  <a href="#download">Download</a> ·
-  <a href="#usage">Usage</a> ·
-  <a href="#building-from-source">Building</a> ·
-  <a href="#license">License</a>
+  <a href="#before-you-start">Before you start</a> ·
+  <a href="#build-a-server">Build a server</a> ·
+  <a href="docs/usage.md">All options</a> ·
+  <a href="https://soulshale.org/downloads#builder">Download</a>
 </p>
 
 <p align="center">
   <img src="docs/images/done.png" width="420" alt="Soulshale Builder after a finished build, with Open folder and Start server">
 </p>
 
-It builds the [Soulshale](https://github.com/hthoene/soulshale) server you choose, the newest
-development version or any other, straight into your server folder, and adds the
-[Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer) for Paper and Spigot plugins if
-you want it. No command line, no setup: the app fetches everything it needs by itself.
+The app builds the [Soulshale](https://github.com/hthoene/soulshale) server from the version you choose and puts it into
+your server folder. It can add the [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer) for Java plugins.
+You need no command line, and the app gets nearly everything it needs by itself.
 
-## Features
+**Just want to play?** Take the finished server from [soulshale.org/downloads](https://soulshale.org/downloads). The
+Builder is for testing a version that is not released yet.
 
-- **Any version** of Soulshale: the newest development version or any branch, commit or tag.
-- **Plugins included:** the Open Bukkit Layer that fits the chosen version, with one switch.
-- **Nothing to install by hand:** the app sets up the tools for the build on its own.
-- **Your server stays safe:** the folder is only changed after everything built, and the previous
-  version is kept as a backup.
-- **Faster the second time:** a rebuild only compiles what changed.
-- **Signed** for Windows, with checksums for every download.
+## Before you start
 
-## Download
+- **Space:** a build needs about 10 GB on your disk.
+- **Back up your world.** The app keeps the last *program* as `soulshale.bak`, but it does not back up your world. A
+  development version may change a world so that an older version no longer opens it.
+- **Linux** needs a C compiler and `make` (`build-essential` or similar). **macOS** and **Windows** may ask once to
+  install the build tools of Apple or Microsoft.
 
-Download the zip for your system from the
-[newest release](https://github.com/hthoene/soulshale-builder/releases/latest) (also on
-[soulshale.org/downloads](https://soulshale.org/downloads#builder)):
+## Build a server
 
-| System | File |
-|---|---|
-| Windows 10/11 | `soulshale-builder-windows-x86_64.zip` |
-| Linux (x86_64) | `soulshale-builder-linux-x86_64.zip` |
-| macOS (Apple silicon) | `soulshale-builder-macos-aarch64.zip` |
-| macOS (Intel) | `soulshale-builder-macos-x86_64.zip` |
+1. Download the zip for your system from
+   **[soulshale.org/downloads](https://soulshale.org/downloads#builder)** and unpack it.
 
-Unpack it and start `soulshale-builder` (`soulshale-builder.exe` on Windows); there is nothing to
-install. On macOS, open it the first time with right-click > Open.
+   | System | File |
+   |---|---|
+   | Windows 10/11 | `soulshale-builder-windows-x86_64.zip` |
+   | Linux (x86_64) | `soulshale-builder-linux-x86_64.zip` |
+   | macOS (Apple silicon) | `soulshale-builder-macos-aarch64.zip` |
+   | macOS (Intel) | `soulshale-builder-macos-x86_64.zip` |
 
-## Usage
+2. Start `soulshale-builder`. On macOS, right-click it and choose Open the first time.
+3. **Version:** keep `dev` for the newest development version, or choose another branch.
+4. **Server folder:** choose the folder. The app makes it if it does not exist.
+5. **Bukkit layer:** turn it on if you use Java plugins.
+6. Press **Build**. The first build takes a while. Later ones are faster, because only what changed is built again.
+7. Press **Start server**.
 
-1. **Version:** keep `dev` for the newest development version, or pick another branch.
-2. **Server folder:** choose where your server goes (it is created if missing).
-3. **Bukkit layer:** switch it on if you use Paper or Spigot plugins.
-4. Press **Build** and wait; the first build takes a while, later ones are faster.
-5. Press **Start server**. That's it.
+**It worked when** the window looks like the picture above. If a build fails, your server folder stays as it was, and
+**Copy log** copies the details for a [report](https://github.com/hthoene/soulshale-builder/issues).
 
-Every option explained, forks and what the app sets up: [docs/usage.md](docs/usage.md).
+Commits, tags, build types, forks and what the app installs: [docs/usage.md](docs/usage.md).
 
-## Building from source
+## Build the app from source
 
-With [Rust](https://rustup.rs): `cargo build --release`; the app is then
-`target/release/soulshale-builder`. CI checks `cargo fmt --check`,
-`cargo clippy --locked --all-targets -- -D warnings` (also with
-`--target x86_64-pc-windows-gnu`), `cargo test --locked` and
-`cargo deny --locked --all-features check`. Releases, code signing and how to verify a download:
+With [Rust](https://rustup.rs): `cargo build --release`. The app is then `target/release/soulshale-builder`. The checks
+are in [`check.yml`](.github/workflows/check.yml). Releases, signing and how to check a download:
 [docs/releases.md](docs/releases.md).
 
 ## License
