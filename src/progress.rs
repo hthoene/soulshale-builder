@@ -59,10 +59,9 @@ impl Failure {
 pub struct Summary {
     pub seconds: u64,
     pub version: String,
-    pub placed: Vec<(String, String)>,
     pub backup: Option<String>,
     pub binary: PathBuf,
-    /// What was built: "dev@abc1234 + layer main@def5678".
+    /// What was built: "dev@abc1234 with layer main@def5678".
     pub built: String,
     /// The compile, for later time estimates.
     pub record: Option<crate::estimate::Record>,
@@ -93,7 +92,7 @@ pub struct Progress {
     pub eta_note: &'static str,
     pub log: VecDeque<String>,
     pub outcome: Outcome,
-    /// The worker waits for "Stop & install" or "Cancel" on the running server.
+    /// The worker waits for "Stop and install" or "Cancel" on the running server.
     pub asking: bool,
     pub answer: Option<bool>,
 }
@@ -228,7 +227,7 @@ impl Reporter {
         });
     }
 
-    /// Asks whether to stop the running server and waits for the click: true for "Stop &
+    /// Asks whether to stop the running server and waits for the click: true for "Stop and
     /// install", false for "Cancel".
     pub fn ask(&self) -> bool {
         self.with(|p| {

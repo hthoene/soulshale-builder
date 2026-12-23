@@ -36,13 +36,14 @@
 It builds the [Soulshale](https://github.com/hthoene/soulshale) server you choose, the newest
 development version or any other, straight into your server folder, and adds the
 [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer) for Paper and Spigot plugins if
-you want it. No command line, no setup: the app fetches everything it needs by itself.
+you want it. No command line: the app fetches the tools and sources it needs by itself.
 
 ## Features
 
 - **Any version** of Soulshale: the newest development version or any branch, commit or tag.
 - **Plugins included:** the Open Bukkit Layer that fits the chosen version, with one switch.
-- **Nothing to install by hand:** the app sets up the tools for the build on its own.
+- **Tools set up for you:** Rust, Java and the rest. Only the C compiler needs administrator
+  rights: on Windows you confirm one prompt, on Linux you install it yourself.
 - **Your server stays safe:** the folder is only changed after everything built, and the previous
   version is kept as a backup.
 - **Faster the second time:** a rebuild only compiles what changed.
@@ -69,7 +70,8 @@ install. On macOS, open it the first time with right-click > Open.
 1. **Version:** keep `dev` for the newest development version, or pick another branch.
 2. **Server folder:** choose where your server goes (it is created if missing).
 3. **Bukkit layer:** switch it on if you use Paper or Spigot plugins.
-4. Press **Build** and wait; the first build takes a while, later ones are faster.
+4. Press **Build** and wait (it needs about 10 GB of free disk space). The first build takes a
+   while, later ones are faster.
 5. Press **Start server**. That's it.
 
 Every option explained, forks and what the app sets up: [docs/usage.md](docs/usage.md).
@@ -85,6 +87,6 @@ With [Rust](https://rustup.rs): `cargo build --release`; the app is then
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app's font is Inter (SIL Open
-Font License 1.1, [assets/Inter-LICENSE.txt](assets/Inter-LICENSE.txt)). Security problems:
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app's font is Mona Sans (SIL
+Open Font License 1.1, [assets/MonaSans-OFL.txt](assets/MonaSans-OFL.txt)). Security problems:
 [SECURITY.md](SECURITY.md).

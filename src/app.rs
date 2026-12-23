@@ -1,14 +1,17 @@
-//! The window: the form (version, server folder, layer, build kind, more options), and below it
-//! what the run is doing (view.rs). The choices are remembered between starts.
+//! The window: the form (version, server folder, layer, build kind, more options). While a run
+//! goes and after it, its state takes the form's place (view.rs). The choices are remembered
+//! between starts.
 
 use crate::fit::{self, Fit};
+use crate::icons::Icon;
 use crate::layer::{self, LayerSource, Pin};
 use crate::net;
 use crate::progress::{Outcome, Progress, Reporter};
 use crate::repo::Repo;
 use crate::theme::{self, *};
+use crate::widgets::{self, Btn, CONTROL, Col, Pick};
 use crate::worker::{self, Job, Profile};
-use eframe::egui::{self, Align2, Rect, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align, Align2, Rect, Ui, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -16,6 +19,10 @@ use std::sync::{Arc, Mutex};
 
 pub const WIDTH: f32 = 460.0;
 pub const PAD: f32 = 22.0;
+/// The window is at least this high, so it does not jump between short states.
+pub const MIN_HEIGHT: f32 = 560.0;
+/// Space below a field of the form.
+const ROW_GAP: f32 = 20.0;
 const SETTINGS_KEY: &str = "settings";
 
 /// What is remembered between starts.
@@ -95,6 +102,8 @@ pub struct Run {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Main,
+    /// The list of branches.
+    Branches,
     Settings,
 }
 
@@ -111,14 +120,11 @@ pub struct App {
     pub commits: Shared<HashMap<String, Option<(String, String)>>>,
     /// revision → the layer pin of that version
     pub pins: Shared<HashMap<String, Option<Pin>>>,
-    pub popup: bool,
     pub search: String,
     pub more: bool,
     pub run: Option<Run>,
     pub logo: egui::TextureHandle,
     pub notice: String,
-    /// The tallest the window may get on this screen.
-    pub max_height: f32,
     /// When the commit field last changed; lookups wait until typing pauses.
     commit_edited: f64,
     /// The source changed: once its branches are in, a branch it lacks gives way to its first.
@@ -131,9 +137,11 @@ impl App {
             .storage
             .and_then(|st| eframe::get_value(st, SETTINGS_KEY))
             .unwrap_or_default();
-        let logo =
-            cc.egui_ctx
-                .load_texture("logo", crate::logo_image(96), egui::TextureOptions::LINEAR);
+        let logo = cc.egui_ctx.load_texture(
+            "logo",
+            crate::svg_image(crate::LOGO_SVG, 160),
+            egui::TextureOptions::LINEAR,
+        );
         let app = Self {
             s,
             page: Page::Main,
@@ -143,13 +151,11 @@ impl App {
             fits: Arc::default(),
             commits: Arc::default(),
             pins: Arc::default(),
-            popup: false,
             search: String::new(),
             more: false,
             run: None,
             logo,
             notice: String::new(),
-            max_height: f32::INFINITY,
             commit_edited: f64::NEG_INFINITY,
             pick_branch: false,
         };
@@ -360,8 +366,13 @@ impl App {
             job,
             noted: false,
         });
-        self.popup = false;
         self.more = false;
+    }
+
+    /// "Build again": the form comes back, with the choices of the last run.
+    pub fn back_to_form(&mut self) {
+        self.run = None;
+        self.notice.clear();
     }
 
     /// Remembers what a finished run tells for the next one.
@@ -401,192 +412,249 @@ impl eframe::App for App {
         self.pick_existing_branch();
         let screen = ui.ctx().content_rect();
         // Leaves room for the title bar and the task bar.
-        self.max_height = ui
+        let max_height = ui
             .ctx()
             .input(|i| i.viewport().monitor_size)
             .map_or(f32::INFINITY, |m| m.y - 100.0);
-        ui.painter().rect_filled(screen, 0.0, PAGE);
-        let inner = Rect::from_min_size(pos2(PAD, PAD), vec2(WIDTH - 2.0 * PAD, 10_000.0));
-        self.header(ui, inner);
-        let y = inner.top() + 58.0;
-        let bottom = match self.page {
-            Page::Main => {
-                let y = self.form(ui, inner.left(), y, inner.width());
-                crate::view::bottom(self, ui, inner.left(), y + 16.0, inner.width())
-            }
-            Page::Settings => self.settings_page(ui, inner.left(), y, inner.width()),
-        };
-        let height = (bottom + PAD).round();
+        ui.painter().rect_filled(screen, 0.0, colors(ui).bg);
+        // On a small screen the window scrolls.
+        let bottom = egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let origin = ui.max_rect().min;
+                let mut col = Col {
+                    x: origin.x + PAD,
+                    y: origin.y + PAD,
+                    w: WIDTH - 2.0 * PAD,
+                };
+                self.page(ui, &mut col);
+                let height = col.y + PAD - origin.y;
+                ui.allocate_rect(
+                    Rect::from_min_size(origin, vec2(WIDTH, height)),
+                    egui::Sense::hover(),
+                );
+                height
+            })
+            .inner;
+        let height = bottom.max(MIN_HEIGHT).min(max_height).round();
         if (screen.height() - height).abs() > 1.0 {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(WIDTH, height)));
         }
-        if self.popup && self.page == Page::Main {
-            crate::view::branch_popup(self, ui);
-        }
     }
 }
 
 impl App {
+    fn page(&mut self, ui: &mut Ui, col: &mut Col) {
+        match self.page {
+            Page::Branches => crate::view::branches(self, ui, col),
+            Page::Settings => self.settings_page(ui, col),
+            Page::Main => {
+                self.header(ui, col);
+                if !crate::view::run(self, ui, col) {
+                    self.form(ui, col);
+                }
+            }
+        }
+    }
+
     /// Logo, title and the gear that opens Settings.
-    fn header(&mut self, ui: &mut Ui, inner: Rect) {
-        let r = Rect::from_min_size(inner.min, vec2(34.0, 34.0));
+    fn header(&mut self, ui: &mut Ui, col: &mut Col) {
+        let row = col.row(40.0);
         ui.painter().image(
             self.logo.id(),
-            r,
+            Rect::from_min_size(row.min, vec2(40.0, 40.0)),
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             egui::Color32::WHITE,
         );
-        text(
+        theme::text(
             ui,
-            pos2(inner.left() + 46.0, inner.top() + 1.0),
-            Align2::LEFT_TOP,
-            "Soulshale Builder",
-            fsb(17.0),
-            FG,
+            pos2(row.left() + 52.0, row.center().y),
+            Align2::LEFT_CENTER,
+            ("Soulshale Builder", BRAND, colors(ui).fg),
+            row.width() - 104.0,
         );
-        let sub = match self.page {
-            Page::Main => "Build a version into your server folder",
-            Page::Settings => "Settings",
-        };
-        text(
-            ui,
-            pos2(inner.left() + 46.0, inner.top() + 22.0),
-            Align2::LEFT_TOP,
-            sub,
-            f(12.5),
-            FG3,
-        );
-        if self.page == Page::Main {
-            let gear = Rect::from_center_size(
-                pos2(inner.right() - 14.0, inner.top() + 17.0),
-                vec2(30.0, 30.0),
-            );
-            let enabled = !self.running();
-            let resp = ui.allocate_rect(
-                gear,
-                if enabled {
-                    egui::Sense::click()
-                } else {
-                    egui::Sense::hover()
-                },
-            );
-            let color = if !enabled {
-                FG3.gamma_multiply(0.4)
-            } else if resp.hovered() {
-                FG
-            } else {
-                FG3
-            };
-            if enabled && resp.hovered() {
-                ui.painter().circle_filled(gear.center(), 15.0, SUNK);
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            theme::gear_icon(ui, gear.center(), color);
-            if enabled && resp.clicked() {
+        let gear = Rect::from_min_size(pos2(row.right() - 40.0, row.top()), vec2(40.0, 40.0));
+        let enabled = !self.running();
+        if widgets::icon_button(ui, gear, Icon::Gear, enabled) {
+            self.open_settings();
+        }
+        col.gap(26.0);
+    }
+
+    /// What is above the form: how the last run ended, a hint that a repository is not the
+    /// official one, and what keeps a build from starting.
+    fn banners(&mut self, ui: &mut Ui, col: &mut Col) {
+        let c = colors(ui);
+        if self.run.is_some() {
+            let spans = [
+                ("Cancelled.", STRONG, c.fg),
+                (" Nothing in your server folder was changed.", BODY, c.fg),
+            ];
+            widgets::banner(ui, col, Icon::Check, c.ok, &spans);
+        }
+        if let Some(from) = self.other_source() {
+            let spans = [
+                ("Not the official code: ", BODY, c.fg),
+                (from.as_str(), STRONG, c.fg),
+            ];
+            let resp = widgets::banner(ui, col, Icon::Warn, c.accent_fg, &spans);
+            if resp.on_hover_text("Open Settings").clicked() {
                 self.open_settings();
             }
         }
+        if !self.notice.is_empty() {
+            let spans = [(self.notice.as_str(), BODY, c.fg)];
+            widgets::banner(ui, col, Icon::Warn, c.danger, &spans);
+        }
     }
-}
 
-impl App {
-    /// The branch (and commit) to build; a click opens the branch list.
-    fn version_field(
-        &mut self,
-        ui: &mut Ui,
-        ctx: &egui::Context,
-        fx: f32,
-        fy: f32,
-        fw: f32,
-        enabled: bool,
-    ) {
-        let field = Rect::from_min_size(pos2(fx, fy), vec2(fw, 52.0));
-        let resp = ui.allocate_rect(
-            field,
-            if enabled {
-                egui::Sense::click()
-            } else {
-                egui::Sense::hover()
-            },
-        );
-        theme::field_frame(ui, field, self.popup, enabled && resp.hovered());
-        branch_icon(ui, pos2(fx + 21.0, field.center().y), FG3);
-        let branch_line = if self.s.commit.trim().is_empty() {
-            self.s.branch.clone()
+    /// The repositories in use that are not the official ones.
+    fn other_source(&self) -> Option<String> {
+        let (server, layer) = (self.server_repo(), self.layer_repo());
+        match (server.official, layer.official || !self.s.layer) {
+            (true, true) => None,
+            (false, true) => Some(server.label()),
+            (true, false) => Some(format!("{} (layer)", layer.label())),
+            (false, false) => Some(format!("{} and {} (layer)", server.label(), layer.label())),
+        }
+    }
+
+    /// The form.
+    fn form(&mut self, ui: &mut Ui, col: &mut Col) {
+        let ctx = ui.ctx().clone();
+        let c = colors(ui);
+        self.banners(ui, col);
+
+        let label = |ui: &Ui, col: &mut Col, s: &str| {
+            col.text(ui, Align::Min, &[(s, LABEL, c.fg)]);
+            col.gap(8.0);
+        };
+        label(ui, col, "Version");
+        self.version_field(ui, &ctx, col.row(CONTROL));
+        col.gap(ROW_GAP);
+
+        label(ui, col, "Server folder");
+        self.folder_field(ui, col.row(CONTROL));
+        // A path longer than its field stands below it in full.
+        let path = self.s.target.as_str();
+        let room = col.w - 84.0 - 8.0 - 26.0;
+        if theme::line(ui, &[(path, BODY, c.fg)], f32::INFINITY)
+            .size()
+            .x
+            > room
+        {
+            col.gap(8.0);
+            col.note(ui, Align::Min, path);
+        }
+        col.gap(ROW_GAP);
+
+        label(ui, col, "Bukkit layer");
+        if let Some(i) = widgets::segmented(ui, col, &["Off", "On"], usize::from(self.s.layer)) {
+            self.s.layer = i == 1;
+        }
+        col.gap(8.0);
+        // The layer found for this version is under More options; here only if it may not fit.
+        let (layer, mismatch) = self.layer_text(&ctx);
+        if mismatch && self.s.layer {
+            col.text(ui, Align::Min, &[(&layer, NOTE, c.danger)]);
         } else {
-            format!("{} @ {}", self.s.branch, self.s.commit.trim())
+            col.note(ui, Align::Min, "For Spigot and Paper plugins.");
+        }
+        col.gap(ROW_GAP);
+
+        label(ui, col, "Build");
+        let labels = Profile::ALL.map(Profile::label);
+        let sel = Profile::ALL
+            .iter()
+            .position(|p| *p == self.s.profile)
+            .unwrap_or(0);
+        if let Some(i) = widgets::segmented(ui, col, &labels, sel) {
+            self.s.profile = Profile::ALL[i];
+        }
+        col.gap(8.0);
+        col.note(ui, Align::Min, self.s.profile.note());
+        col.gap(ROW_GAP);
+
+        if widgets::fold(ui, col, "More options", self.more) {
+            self.more = !self.more;
+        }
+        if self.more {
+            self.more_options(ui, col, &layer);
+            col.gap(ROW_GAP);
+        }
+        if widgets::wide_button(ui, col, "Build", Btn::Primary) {
+            self.start(&ctx);
+        }
+        col.gap(14.0);
+        let base = crate::view::home_short(&worker::base_dir());
+        let needs =
+            format!("Needs about 10 GB of free disk space. Tools and sources are kept in {base}.");
+        col.note(ui, Align::Center, &needs);
+        if !self.s.last.is_empty() {
+            col.gap(6.0);
+            col.note(ui, Align::Center, &self.s.last);
+        }
+        if self.run.is_some() {
+            col.gap(ROW_GAP);
+            crate::view::details(self, ui, col);
+        }
+    }
+
+    /// The branch (and commit) to build; a click opens the list of branches.
+    fn version_field(&mut self, ui: &mut Ui, ctx: &egui::Context, rect: Rect) {
+        let c = colors(ui);
+        let commit = self.s.commit.trim();
+        let (note, color) = if !commit.is_empty() {
+            (format!("at {commit}"), c.fg3)
+        } else if let Some(sha) = self.branch_sha(&self.s.branch) {
+            (
+                format!("newest commit, {}", &sha[..sha.len().min(7)]),
+                c.fg3,
+            )
+        } else {
+            let (state, bad) = self.branch_state();
+            (state.to_owned(), if bad { c.danger } else { c.fg3 })
         };
-        text_fit(
-            ui,
-            pos2(fx + 40.0, field.center().y - 9.0),
-            Align2::LEFT_CENTER,
-            &branch_line,
-            fm(14.0),
-            FG,
-            fw - 80.0,
-        );
-        let sub = match self.revision() {
-            Some(rev) => {
-                let shown = &rev[..rev.len().min(7)];
-                match self
-                    .settled_revision(ctx)
-                    .and_then(|r| self.commit_title(ctx, &r))
-                {
-                    Some((msg, _)) => format!("{shown} · {msg}"),
-                    None => shown.to_owned(),
-                }
+        let row = Pick {
+            name: &self.s.branch,
+            note: (&note, NOTE, color),
+            end: Some((Icon::Right, c.fg3)),
+            framed: true,
+            chosen: false,
+        };
+        let resp = widgets::pick(ui, rect, &row);
+        let clicked = resp.clicked();
+        let title = self
+            .settled_revision(ctx)
+            .and_then(|r| self.commit_title(ctx, &r))
+            .map(|(msg, _)| msg);
+        resp.on_hover_ui(|ui| {
+            ui.label(format!("{} {note}", self.s.branch));
+            if let Some(msg) = &title {
+                ui.label(msg);
             }
-            None => self.branch_state_text(),
-        };
-        text_fit(
-            ui,
-            pos2(fx + 40.0, field.center().y + 10.0),
-            Align2::LEFT_CENTER,
-            &sub,
-            f(12.0),
-            FG3,
-            fw - 80.0,
-        );
-        chevron(
-            ui,
-            pos2(field.right() - 20.0, field.center().y),
-            9.0,
-            FG3,
-            self.popup,
-        );
-        if enabled && resp.clicked() {
-            self.popup = !self.popup;
+        });
+        if clicked {
             self.search.clear();
+            self.page = Page::Branches;
         }
     }
 
     /// The server folder: typed or picked.
-    fn folder_field(&mut self, ui: &mut Ui, fx: f32, fy: f32, fw: f32, enabled: bool) {
-        let field = Rect::from_min_size(pos2(fx, fy), vec2(fw, 40.0));
-        let edit = Rect::from_min_max(
-            pos2(fx + 28.0, field.top()),
-            pos2(field.right() - 84.0, field.bottom()),
-        );
+    fn folder_field(&mut self, ui: &mut Ui, row: Rect) {
+        let choose = Rect::from_min_max(pos2(row.right() - 84.0, row.top()), row.max);
+        let field = Rect::from_min_max(row.min, pos2(choose.left() - 8.0, row.bottom()));
         let id = egui::Id::unique("target");
-        theme::field_frame(ui, field, ui.memory(|m| m.has_focus(id)), false);
-        folder_icon(ui, pos2(fx + 21.0, field.center().y), FG3);
-        theme::text_field(
+        widgets::text_field(
             ui,
-            edit,
+            field,
             id,
             &mut self.s.target,
             "Folder of the server",
-            fm(14.0),
-            enabled,
+            (13.0, 13.0),
         );
-        if theme::link(
-            ui,
-            pos2(field.right() - 14.0, field.center().y),
-            Align2::RIGHT_CENTER,
-            "Choose…",
-            enabled,
-        ) {
+        if widgets::button(ui, choose, "Choose", Btn::Secondary, None) {
             let mut dialog = rfd::FileDialog::new().set_title("Server folder");
             if std::path::Path::new(&self.s.target).is_dir() {
                 dialog = dialog.set_directory(&self.s.target);
@@ -597,170 +665,17 @@ impl App {
         }
     }
 
-    /// The form card; returns its bottom.
-    fn form(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
-        let enabled = !self.running();
-        let ctx = ui.ctx().clone();
-        let more_h = if self.more { 203.0 } else { 0.0 };
-        let card = Rect::from_min_size(pos2(x, y), vec2(w, 298.0 + more_h));
-        theme::card(ui, card);
-        let fx = card.left() + 16.0;
-        let fw = card.width() - 32.0;
-        let mut fy = card.top() + 28.0;
-
-        // Version
-        text(
-            ui,
-            pos2(fx, fy),
-            Align2::LEFT_BOTTOM,
-            "Version",
-            fm(12.0),
-            FG3,
-        );
-        self.source_hint(ui, fx + fw, fy - 7.0, fw - 80.0);
-        fy += 6.0;
-        self.version_field(ui, &ctx, fx, fy, fw, enabled);
-        fy += 52.0 + 26.0;
-
-        // Server folder
-        text(
-            ui,
-            pos2(fx, fy),
-            Align2::LEFT_BOTTOM,
-            "Server folder",
-            fm(12.0),
-            FG3,
-        );
-        fy += 6.0;
-        self.folder_field(ui, fx, fy, fw, enabled);
-        fy += 40.0 + 14.0;
-        ui.painter().hline(fx..=fx + fw, fy, Stroke::new(1.0, LINE));
-        fy += 10.0;
-
-        // Bukkit layer
-        let row = Rect::from_min_size(pos2(fx, fy), vec2(fw, 44.0));
-        text(
-            ui,
-            pos2(fx, fy + 13.0),
-            Align2::LEFT_CENTER,
-            "Bukkit layer",
-            fm(14.0),
-            FG,
-        );
-        let (layer_text, mismatch) = self.layer_text(&ctx);
-        text_fit(
-            ui,
-            pos2(fx, fy + 32.0),
-            Align2::LEFT_CENTER,
-            &layer_text,
-            f(12.0),
-            if mismatch && self.s.layer {
-                DANGER
-            } else {
-                FG3
-            },
-            fw - 132.0,
-        );
-        if let Some(on) = theme::on_off(ui, row, self.s.layer, enabled) {
-            self.s.layer = on;
-        }
-        fy += 52.0;
-
-        // Build kind
-        text(
-            ui,
-            pos2(fx, fy + 15.0),
-            Align2::LEFT_CENTER,
-            "Build",
-            fm(14.0),
-            FG,
-        );
-        let labels: Vec<&str> = Profile::ALL.iter().map(|p| p.label()).collect();
-        let sel = Profile::ALL
-            .iter()
-            .position(|p| *p == self.s.profile)
-            .unwrap_or(0);
-        let seg = Rect::from_min_size(pos2(fx + fw - 240.0, fy), vec2(240.0, 30.0));
-        if let Some(i) = theme::segmented(ui, seg, &labels, sel, enabled) {
-            self.s.profile = Profile::ALL[i];
-        }
-        fy += 44.0;
-
-        // More options
-        let head = Rect::from_min_size(pos2(fx, fy - 9.0), vec2(fw, 22.0));
-        let resp = ui.allocate_rect(head, egui::Sense::click());
-        if resp.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if self.more {
-            chevron(ui, pos2(fx + 5.0, fy + 2.0), 8.0, FG3, true);
-        } else {
-            chevron_right(ui, pos2(fx + 5.0, fy + 2.0), 8.0, FG3);
-        }
-        text(
-            ui,
-            pos2(fx + 16.0, fy + 2.0),
-            Align2::LEFT_CENTER,
-            "More options",
-            fm(13.0),
-            FG2,
-        );
-        if !self.more {
-            text_fit(
-                ui,
-                pos2(fx + fw, fy + 2.0),
-                Align2::RIGHT_CENTER,
-                &self.more_summary(),
-                f(12.0),
-                FG3,
-                fw - 130.0,
-            );
-        }
-        if resp.clicked() {
-            self.more = !self.more;
-        }
-        if self.more {
-            self.more_options(ui, fx, fy + 24.0, fw, enabled);
-        }
-        card.bottom()
-    }
-
-    /// A quiet line over the version when a repository is not the official one; a click opens
-    /// Settings.
-    fn source_hint(&mut self, ui: &mut Ui, right: f32, y: f32, width: f32) {
-        let (server, layer) = (self.server_repo(), self.layer_repo());
-        let line = match (server.official, layer.official || !self.s.layer) {
-            (true, true) => return,
-            (false, true) => format!("From {} (not official)", server.label()),
-            (true, false) => format!("Layer from {} (not official)", layer.label()),
-            (false, false) => format!(
-                "From {} and {} (not official)",
-                server.label(),
-                layer.label()
-            ),
-        };
-        if theme::link_fit(
-            ui,
-            pos2(right, y),
-            Align2::RIGHT_CENTER,
-            &line,
-            width,
-            !self.running(),
-        ) {
-            self.open_settings();
-        }
-    }
-
-    fn branch_state_text(&self) -> String {
+    /// Why the chosen branch has no commit yet; true when that is a problem.
+    fn branch_state(&self) -> (&'static str, bool) {
         match self
             .branches
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
         {
-            Some(Fetch::Loading) | None => "Loading the branches…".to_owned(),
-            Some(Fetch::Failed(e)) => format!("Branch list not loaded: {e}"),
-            Some(Fetch::Ready(_)) => "This branch no longer exists".to_owned(),
+            Some(Fetch::Loading) | None => ("loading the branches…", false),
+            Some(Fetch::Failed(_)) => ("branches not loaded", true),
+            Some(Fetch::Ready(_)) => ("no longer exists", true),
         }
     }
 
@@ -836,96 +751,52 @@ impl App {
         }
     }
 
-    /// The line under the layer choice: what the selected option does.
-    fn layer_hint(&self) -> (String, bool) {
-        let release = layer::is_release(&self.s.branch, &self.s.commit);
-        match self.s.layer_source {
-            LayerSource::Matching => (
-                "The newest layer commit whose plugin ABI this server has".to_owned(),
-                false,
-            ),
-            LayerSource::Pinned if release => {
-                ("The layer release this version pins".to_owned(), false)
-            }
-            LayerSource::Pinned => ("Older than this server – may not work".to_owned(), true),
-            LayerSource::Main => (
-                "The layer's newest main, not checked against this server".to_owned(),
-                false,
-            ),
-            LayerSource::SameBranch => (
-                format!(
-                    "The layer's branch {}, not checked against this server",
-                    self.s.branch
-                ),
-                false,
-            ),
-        }
+    /// The layer choices behind "More options" and the chosen one.
+    fn layer_choices(&self, ctx: &egui::Context) -> ([String; 4], usize) {
+        let release = match self.settled_revision(ctx).and_then(|r| self.pin(ctx, &r)) {
+            Some(pin) => format!("Release {}", pin.version),
+            None => "Release".to_owned(),
+        };
+        let sel = match self.s.layer_source {
+            LayerSource::Matching => 0,
+            LayerSource::Pinned => 1,
+            LayerSource::Main => 2,
+            LayerSource::SameBranch => 3,
+        };
+        let branch = format!("Branch {}", self.s.branch);
+        let items = [
+            "Matching".to_owned(),
+            release,
+            "Latest main".to_owned(),
+            branch,
+        ];
+        (items, sel)
     }
 
-    fn more_summary(&self) -> String {
-        let mut parts = Vec::new();
-        if !self.s.commit.trim().is_empty() {
-            parts.push(format!("Commit {}", self.s.commit.trim()));
-        }
-        if self.s.layer {
-            parts.push(match self.s.layer_source {
-                LayerSource::Matching => "Layer: matching".to_owned(),
-                LayerSource::Pinned => "Layer: release".to_owned(),
-                LayerSource::Main => "Layer: latest main".to_owned(),
-                LayerSource::SameBranch => format!("Layer: branch {}", self.s.branch),
-            });
-        }
-        parts.push(
-            if self.s.keep_backup {
-                "Backup on"
-            } else {
-                "Backup off"
-            }
-            .to_owned(),
-        );
-        parts.join(" · ")
-    }
-
-    fn more_options(&mut self, ui: &mut Ui, fx: f32, mut fy: f32, fw: f32, enabled: bool) {
-        fy += 22.0;
-        text(
+    /// Commit, layer version and backup; `layer` names the layer a build would take.
+    fn more_options(&mut self, ui: &mut Ui, col: &mut Col, layer: &str) {
+        let c = colors(ui);
+        let label = |ui: &Ui, col: &mut Col, s: &str| {
+            col.text(ui, Align::Min, &[(s, STRONG, c.fg)]);
+            col.gap(6.0);
+        };
+        label(ui, col, "Commit or tag");
+        let resp = widgets::text_field(
             ui,
-            pos2(fx, fy),
-            Align2::LEFT_BOTTOM,
-            "Commit or tag (optional, else the newest)",
-            fm(12.0),
-            FG3,
-        );
-        fy += 6.0;
-        let field = Rect::from_min_size(pos2(fx, fy), vec2(fw, 38.0));
-        let id = egui::Id::unique("commit");
-        theme::field_frame(ui, field, ui.memory(|m| m.has_focus(id)), false);
-        let edit = Rect::from_min_max(pos2(fx + 2.0, field.top()), field.max);
-        let resp = theme::text_field(
-            ui,
-            edit,
-            id,
+            col.row(CONTROL),
+            egui::Id::unique("commit"),
             &mut self.s.commit,
-            "e.g. e02f42c or v0.1.0-beta.35",
-            fm(13.5),
-            enabled,
+            "Newest commit",
+            (13.0, 13.0),
         );
         if resp.changed() {
             self.commit_edited = ui.input(|i| i.time);
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(700));
         }
-        fy += 38.0 + 16.0;
+        col.gap(16.0);
 
-        text(
-            ui,
-            pos2(fx, fy + 6.0),
-            Align2::LEFT_BOTTOM,
-            "Bukkit layer version",
-            fm(12.0),
-            FG3,
-        );
-        fy += 12.0;
+        label(ui, col, "Version of the layer");
         let same = self.layer_has_branch();
         if self.s.layer_source == LayerSource::SameBranch
             && !same
@@ -934,60 +805,32 @@ impl App {
             self.s.layer_source = LayerSource::Matching;
         }
         let ctx = ui.ctx().clone();
-        let release = match self.settled_revision(&ctx).and_then(|r| self.pin(&ctx, &r)) {
-            Some(pin) => format!("Release {}", pin.version),
-            None => "Release".to_owned(),
-        };
-        let branch = format!("Branch {}", self.s.branch);
-        let items = ["Matching", release.as_str(), "Latest main", branch.as_str()];
-        let sel = match self.s.layer_source {
-            LayerSource::Matching => 0,
-            LayerSource::Pinned => 1,
-            LayerSource::Main => 2,
-            LayerSource::SameBranch => 3,
-        };
-        let seg = Rect::from_min_size(pos2(fx, fy), vec2(fw, 30.0));
-        let on = enabled && self.s.layer;
-        if let Some(i) = theme::segmented(ui, seg, &items, sel, on) {
-            match i {
-                0 => self.s.layer_source = LayerSource::Matching,
-                1 => self.s.layer_source = LayerSource::Pinned,
-                2 => self.s.layer_source = LayerSource::Main,
-                _ if same => self.s.layer_source = LayerSource::SameBranch,
-                _ => self.notice = format!("The layer has no branch \"{}\".", self.s.branch),
-            }
+        let (items, sel) = self.layer_choices(&ctx);
+        let items = items.each_ref().map(String::as_str);
+        // The layer's branch of the same name is only offered if there is one.
+        let shown = if same { &items[..] } else { &items[..3] };
+        if let Some(i) = widgets::select(ui, col.row(CONTROL), shown, sel, self.s.layer) {
+            self.s.layer_source = match i {
+                0 => LayerSource::Matching,
+                1 => LayerSource::Pinned,
+                2 => LayerSource::Main,
+                _ => LayerSource::SameBranch,
+            };
         }
-        fy += 30.0 + 14.0;
-        let (hint, warn) = self.layer_hint();
-        text_fit(
+        col.gap(8.0);
+        col.note(
             ui,
-            pos2(fx + 2.0, fy),
-            Align2::LEFT_CENTER,
-            &hint,
-            f(12.0),
-            if warn && self.s.layer { DANGER } else { FG3 },
-            fw - 4.0,
+            Align::Min,
+            "Only Matching is checked against the server.",
         );
-        fy += 19.0;
-        let row = Rect::from_min_size(pos2(fx, fy), vec2(fw, 44.0));
-        text(
-            ui,
-            pos2(fx, fy + 13.0),
-            Align2::LEFT_CENTER,
-            "Keep the previous version",
-            fm(14.0),
-            FG,
-        );
-        text(
-            ui,
-            pos2(fx, fy + 32.0),
-            Align2::LEFT_CENTER,
-            "As soulshale.bak in the server folder",
-            f(12.0),
-            FG3,
-        );
-        if let Some(on) = theme::on_off(ui, row, self.s.keep_backup, enabled) {
-            self.s.keep_backup = on;
+        if self.s.layer {
+            col.note(ui, Align::Min, layer);
         }
+        col.gap(4.0);
+        let keep = "Keep the previous version as soulshale.bak";
+        if widgets::checkbox(ui, col, keep, self.s.keep_backup) {
+            self.s.keep_backup = !self.s.keep_backup;
+        }
+        col.gap(-11.0);
     }
 }

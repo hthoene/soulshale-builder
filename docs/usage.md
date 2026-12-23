@@ -7,7 +7,7 @@ The [README](../README.md) has the short version. This page explains every optio
 1. **Version**: the branch, picked from the repository's branches (with search); `dev` is
    preselected. Under *More options* a commit or tag can be entered; empty means the branch's
    newest commit.
-2. **Server folder**: where the server goes, typed or picked with *Choose…*. It is created if
+2. **Server folder**: where the server goes, typed or picked with *Choose*. It is created if
    missing.
 3. **Bukkit layer** (optional): the Open Bukkit Layer goes into `plugins/openbukkit/` of the
    folder. By default (*Matching*) it is the layer that fits the chosen version: for a release
@@ -21,10 +21,10 @@ The [README](../README.md) has the short version. This page explains every optio
    commit (`openbukkit-jvm/Cargo.toml`), and a server whose history holds that commit offers
    that ABI. If none of the recent layer commits fits, the run stops before building; if GitHub
    cannot be asked, the newest commit is taken and the log says so. Both commits are fixed
-   when the run starts, and the result names them ("dev@abc1234 + layer main@def5678").
-   *More options* forces *Release x.y.z* (in red, "may not work", when the version is no
-   release), *Latest main* or *Branch <name>*, none checked against the server. Building from
-   source needs a JDK and bash, which the app sets up. The layer's `config.toml`, its Java runtime,
+   when the run starts, and the result names them ("dev@abc1234 with layer main@def5678").
+   *More options* forces *Release x.y.z* (a red line warns when it is older than the server),
+   *Latest main* or, if the layer has it, *Branch <name>*, none checked against the server.
+   Building from source needs a JDK and bash, which the app sets up. The layer's `config.toml`, its Java runtime,
    downloaded libraries and plugin data stay; its own files are replaced.
 4. **Build**: *Release* (as the published builds, slowest to build), *Fast* (the
    `release-fast` profile: nearly as fast, a fraction of the build time) or *Debug*.
@@ -41,7 +41,8 @@ The [README](../README.md) has the short version. This page explains every optio
 
 When it is done, *Open folder* and *Start server* (in a terminal window of its own) are there.
 A failure says what went wrong and what to do, and *Copy log* puts the whole log into the
-clipboard. The choices are remembered for the next start.
+clipboard. *Build again* goes back to the options. The window is dark or light like the system
+(on Linux it is dark). The choices are remembered for the next start.
 
 ## Other repositories
 
@@ -50,7 +51,7 @@ Git URL of the server's repository and, separately, of the Open Bukkit Layer's (
 such as `git@github.com:owner/name.git`). *Reset to official* goes back; URLs used before are
 offered under *Recent*. Before a repository that is not the official one is used the first
 time, the app asks once whether its code is trusted. While one is in use, the window says so
-above the version.
+above the options.
 
 A fork is fetched with Git (the branch list with `git ls-remote`), so a private one works with
 the machine's own Git login (credential manager or SSH key); the app stores no login. Its sources

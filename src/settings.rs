@@ -3,9 +3,11 @@
 //! a one-time confirmation that its code is trusted. No login is stored: Git uses the machine's.
 
 use crate::app::{App, Page};
+use crate::icons::Icon;
 use crate::repo::{self, LAYER_URL, Repo, SERVER_URL};
-use crate::theme::{self, Btn, *};
-use eframe::egui::{self, Align2, Rect, Stroke, Ui, pos2, vec2};
+use crate::theme::{self, *};
+use crate::widgets::{self, Btn, CONTROL, Col};
+use eframe::egui::{self, Align, Align2, Ui, pos2};
 
 /// How many repository URLs Settings remembers.
 const RECENT: usize = 5;
@@ -27,107 +29,66 @@ impl App {
             layer: self.s.layer_url.clone(),
             ..Draft::default()
         };
-        self.popup = false;
         self.page = Page::Settings;
     }
 
-    /// Draws the page; returns its bottom.
-    pub fn settings_page(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
+    pub fn settings_page(&mut self, ui: &mut Ui, col: &mut Col) {
         if let Some((server, layer)) = self.draft.confirm.clone() {
-            return self.confirm_page(ui, x, y, w, &server, &layer);
+            self.confirm_page(ui, col, &server, &layer);
+            return;
         }
-        let card = ui.painter().add(egui::Shape::Noop);
-        let fx = x + 16.0;
-        let fw = w - 32.0;
-        let mut fy = y + 20.0;
-        text(ui, pos2(fx, fy), Align2::LEFT_TOP, "Sources", fsb(14.0), FG);
-        fy += 22.0;
-        fy = wrap(
-            ui,
-            pos2(fx, fy),
-            fw,
-            "The official repositories, or a fork's Git URL. Only few need this.",
-            f(12.0),
-            FG3,
-        ) + fy
-            + 18.0;
-        let server_official = SERVER_URL.trim_end_matches(".git");
-        fy = repo_field(
-            ui,
-            (fx, fy, fw),
-            "Server repository",
-            &mut self.draft.server,
-            server_official,
-            Repo::server,
-        );
-        let layer_official = LAYER_URL.trim_end_matches(".git");
-        fy = repo_field(
-            ui,
-            (fx, fy, fw),
-            "Bukkit layer repository",
-            &mut self.draft.layer,
-            layer_official,
-            Repo::layer,
-        );
-        fy = self.recent_list(ui, fx, fy, fw);
-        fy += 4.0;
-        fy += wrap(
-            ui,
-            pos2(fx, fy),
-            fw,
-            "A private repository uses this computer's Git login (credential manager or SSH \
-             key). The builder stores no passwords.",
-            f(12.0),
-            FG3,
-        );
-        let rect = Rect::from_min_max(pos2(x, y), pos2(x + w, fy + 18.0));
-        ui.painter().set(
-            card,
-            egui::epaint::RectShape::new(
-                rect,
-                R_LG,
-                BG,
-                Stroke::new(1.0, LINE),
-                egui::StrokeKind::Inside,
-            ),
-        );
-        let mut by = rect.bottom() + 16.0;
-        if !self.draft.error.is_empty() {
-            by += wrap(
-                ui,
-                pos2(x, by),
-                w,
-                &self.draft.error.clone(),
-                fm(12.5),
-                DANGER,
-            ) + 12.0;
-        }
-        let half = (w - 12.0) / 2.0;
-        let cancel = theme::pill(
-            ui,
-            "Cancel",
-            Btn::Secondary,
-            Rect::from_min_size(pos2(x, by), vec2(half, 46.0)),
-            true,
-        );
-        let save = theme::pill(
-            ui,
-            "Save",
-            Btn::Primary,
-            Rect::from_min_size(pos2(x + half + 12.0, by), vec2(half, 46.0)),
-            true,
-        );
-        if cancel.clicked() {
+        let c = colors(ui);
+        if widgets::page_head(ui, col, "Settings") {
             self.page = Page::Main;
         }
-        if save.clicked() {
+        let server_official = SERVER_URL.trim_end_matches(".git");
+        let layer_official = LAYER_URL.trim_end_matches(".git");
+        let server = &mut self.draft.server;
+        repo_field(ui, col, "Server repository", server, server_official);
+        let own = repo_state(
+            ui,
+            col,
+            server,
+            Repo::server,
+            "A Git address: https or SSH.",
+        );
+        col.gap(20.0);
+        let layer = &mut self.draft.layer;
+        repo_field(ui, col, "Layer repository", layer, layer_official);
+        let own = repo_state(ui, col, layer, Repo::layer, "") || own;
+        col.gap(14.0);
+        let row = col.row(22.0);
+        let at = pos2(row.left(), row.center().y);
+        let align = Align2::LEFT_CENTER;
+        if widgets::link(ui, at, align, "Reset to official", FOLD, own) {
+            self.draft.server.clear();
+            self.draft.layer.clear();
+        }
+        col.gap(20.0);
+        self.recent_list(ui, col);
+        col.note(
+            ui,
+            Align::Min,
+            "A private repository uses this computer's Git login (credential manager or SSH \
+             key). The builder stores no passwords.",
+        );
+        if !self.draft.error.is_empty() {
+            col.gap(14.0);
+            col.text(ui, Align::Min, &[(&self.draft.error, MEDIUM, c.danger)]);
+        }
+        col.gap(18.0);
+        let (cancel, save) =
+            widgets::two_buttons(ui, col, ("Cancel", Btn::Secondary), ("Save", Btn::Primary));
+        if cancel {
+            self.page = Page::Main;
+        }
+        if save {
             self.save_settings(ui.ctx());
         }
-        by + 46.0
     }
 
-    /// The repository URLs used before; a click puts one into the field it belongs to.
-    fn recent_list(&mut self, ui: &mut Ui, fx: f32, mut fy: f32, fw: f32) -> f32 {
+    /// The repository URLs used before; "Server" and "Layer" put one into that field.
+    fn recent_list(&mut self, ui: &mut Ui, col: &mut Col) {
         let shown: Vec<String> = self
             .s
             .recent_urls
@@ -136,42 +97,27 @@ impl App {
             .cloned()
             .collect();
         if shown.is_empty() {
-            return fy;
+            return;
         }
-        text(ui, pos2(fx, fy), Align2::LEFT_TOP, "Recent", fm(12.0), FG3);
-        fy += 22.0;
+        let c = colors(ui);
+        col.text(ui, Align::Min, &[("Recent", STRONG, c.fg)]);
         for url in shown {
-            let row_y = fy + 9.0;
-            text_fit(
-                ui,
-                pos2(fx, row_y),
-                Align2::LEFT_CENTER,
-                &url,
-                mono(11.5),
-                FG2,
-                fw - 120.0,
-            );
-            if theme::link(
-                ui,
-                pos2(fx + fw, row_y),
-                Align2::RIGHT_CENTER,
-                "Layer",
-                true,
-            ) {
+            col.gap(6.0);
+            let top = col.y;
+            let place = (col.x, top, col.w - 120.0);
+            let height = theme::wrapped(ui, place, Align::Min, &[(&url, CODE, c.fg2)]);
+            let row = col.row(height);
+            let mid = top + 10.5;
+            let at = pos2(row.right(), mid);
+            if widgets::link(ui, at, Align2::RIGHT_CENTER, "Layer", NOTE, true) {
                 self.draft.layer.clone_from(&url);
             }
-            if theme::link(
-                ui,
-                pos2(fx + fw - 52.0, row_y),
-                Align2::RIGHT_CENTER,
-                "Server",
-                true,
-            ) {
+            let at = pos2(row.right() - 52.0, mid);
+            if widgets::link(ui, at, Align2::RIGHT_CENTER, "Server", NOTE, true) {
                 self.draft.server.clone_from(&url);
             }
-            fy += 26.0;
         }
-        fy + 6.0
+        col.gap(20.0);
     }
 
     fn save_settings(&mut self, ctx: &egui::Context) {
@@ -181,7 +127,7 @@ impl App {
                 .map_err(|e| format!("{what}: {e}"))
         };
         let server = checked(&self.draft.server, "Server repository", Repo::server);
-        let layer = checked(&self.draft.layer, "Bukkit layer repository", Repo::layer);
+        let layer = checked(&self.draft.layer, "Layer repository", Repo::layer);
         let (server, layer) = match (server, layer) {
             (Ok(s), Ok(l)) => (s, l),
             (Err(e), _) | (_, Err(e)) => {
@@ -221,154 +167,72 @@ impl App {
     }
 
     /// The one-time question before a repository that is not the official one is used.
-    fn confirm_page(
-        &mut self,
-        ui: &mut Ui,
-        x: f32,
-        y: f32,
-        w: f32,
-        server: &str,
-        layer: &str,
-    ) -> f32 {
-        let urls: Vec<&str> = [server, layer]
+    fn confirm_page(&mut self, ui: &mut Ui, col: &mut Col, server: &str, layer: &str) {
+        let c = colors(ui);
+        let mut urls: Vec<&str> = [server, layer]
             .into_iter()
             .filter(|u| !u.is_empty() && !self.s.trusted_urls.iter().any(|t| t == u))
             .collect();
-        let shape = ui.painter().add(egui::Shape::Noop);
-        let tx = x + 52.0;
-        let tw = w - 52.0 - 20.0;
-        text(
-            ui,
-            pos2(tx, y + 28.0),
-            Align2::LEFT_CENTER,
-            "Not the official repository",
-            fsb(15.0),
-            FG,
-        );
-        let mut ty = y + 50.0;
+        urls.dedup();
+        col.gap(18.0);
+        col.big_icon(ui, Icon::Warn, c.accent_fg);
+        col.gap(8.0);
+        let head = ("Not the official code", TITLE, c.fg);
+        col.text(ui, Align::Center, &[head]);
         for url in &urls {
-            text_fit(
-                ui,
-                pos2(tx, ty + 8.0),
-                Align2::LEFT_CENTER,
-                url,
-                mono(11.5),
-                FG,
-                tw,
-            );
-            ty += 22.0;
+            col.gap(8.0);
+            col.text(ui, Align::Center, &[(url, CODE, c.fg2)]);
         }
-        ty += 8.0;
-        ty += wrap(
+        col.gap(20.0);
+        let (from, it) = if urls.len() == 1 {
+            ("this repository", "it")
+        } else {
+            ("these repositories", "them")
+        };
+        let words = format!(
+            "A build runs code from {from} on your computer. Go on only if you trust the people \
+             behind {it}. You are asked once."
+        );
+        col.text(ui, Align::Center, &[(&words, BODY, c.fg2)]);
+        col.gap(18.0);
+        let (back, trust) = widgets::two_buttons(
             ui,
-            pos2(tx, ty),
-            tw,
-            "Only build code you trust. The builder compiles this code, and the server you \
-             start runs it on this computer with your rights.",
-            f(12.5),
-            FG2,
+            col,
+            ("Back", Btn::Secondary),
+            ("I trust it", Btn::Primary),
         );
-        ty += 8.0;
-        ty += wrap(
-            ui,
-            pos2(tx, ty),
-            tw,
-            "You are asked once per repository.",
-            f(12.0),
-            FG3,
-        );
-        let rect = Rect::from_min_max(pos2(x, y), pos2(x + w, ty + 20.0));
-        ui.painter().set(
-            shape,
-            egui::epaint::RectShape::new(
-                rect,
-                R_LG,
-                DANGER_SOFT,
-                Stroke::new(1.0, DANGER.gamma_multiply(0.45)),
-                egui::StrokeKind::Inside,
-            ),
-        );
-        theme::warning_icon(ui, pos2(x + 28.0, y + 28.0), DANGER);
-        let by = rect.bottom() + 16.0;
-        let half = (w - 12.0) / 2.0;
-        let back = theme::pill(
-            ui,
-            "Back",
-            Btn::Secondary,
-            Rect::from_min_size(pos2(x, by), vec2(half, 46.0)),
-            true,
-        );
-        let trust = theme::pill(
-            ui,
-            "I trust it",
-            Btn::Primary,
-            Rect::from_min_size(pos2(x + half + 12.0, by), vec2(half, 46.0)),
-            true,
-        );
-        if back.clicked() {
+        if back {
             self.draft.confirm = None;
         }
-        if trust.clicked() {
+        if trust {
             for url in urls {
                 self.s.trusted_urls.push(url.to_owned());
             }
-            let (server, layer) = (server.to_owned(), layer.to_owned());
-            self.apply_sources(ui.ctx(), server, layer);
+            self.apply_sources(ui.ctx(), server.to_owned(), layer.to_owned());
         }
-        by + 46.0
     }
 }
 
-/// A repository URL field with its state below it and "Reset to official"; returns the bottom.
-fn repo_field(
-    ui: &mut Ui,
-    (fx, fy, fw): (f32, f32, f32),
-    label: &str,
-    value: &mut String,
-    official: &str,
-    make: fn(&str) -> Repo,
-) -> f32 {
-    text(
-        ui,
-        pos2(fx, fy + 12.0),
-        Align2::LEFT_BOTTOM,
-        label,
-        fm(12.0),
-        FG3,
-    );
-    let field = Rect::from_min_size(pos2(fx, fy + 18.0), vec2(fw, 40.0));
+/// A repository URL field with its name above it.
+fn repo_field(ui: &mut Ui, col: &mut Col, label: &str, value: &mut String, official: &str) {
+    col.text(ui, Align::Min, &[(label, STRONG, colors(ui).fg)]);
+    col.gap(6.0);
     let id = egui::Id::unique(label);
-    theme::field_frame(ui, field, ui.memory(|m| m.has_focus(id)), false);
-    theme::text_field(ui, field, id, value, official, fm(13.0), true);
-    let line_y = field.bottom() + 14.0;
-    let is_official = repo::check_url(value).is_ok_and(|u| make(&u).official);
-    if is_official {
-        text(
-            ui,
-            pos2(fx, line_y),
-            Align2::LEFT_CENTER,
-            "Official",
-            f(12.0),
-            OK,
-        );
-    } else {
-        text(
-            ui,
-            pos2(fx, line_y),
-            Align2::LEFT_CENTER,
-            "Not the official repository",
-            f(12.0),
-            DANGER,
-        );
+    widgets::text_field(ui, col.row(CONTROL), id, value, official, (13.0, 13.0));
+}
+
+/// The line below a repository field: `hint`, or that it is not the official repository (then
+/// true).
+fn repo_state(ui: &Ui, col: &mut Col, value: &str, make: fn(&str) -> Repo, hint: &str) -> bool {
+    let own = !repo::check_url(value).is_ok_and(|u| make(&u).official);
+    if own {
+        let c = colors(ui);
+        col.gap(8.0);
+        let words = "Not the official repository";
+        col.text(ui, Align::Min, &[(words, NOTE, c.accent_fg)]);
+    } else if !hint.is_empty() {
+        col.gap(8.0);
+        col.note(ui, Align::Min, hint);
     }
-    if theme::link(
-        ui,
-        pos2(fx + fw, line_y),
-        Align2::RIGHT_CENTER,
-        "Reset to official",
-        !is_official,
-    ) {
-        value.clear();
-    }
-    line_y + 26.0
+    own
 }
