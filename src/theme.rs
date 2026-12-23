@@ -1,231 +1,253 @@
-//! Colours, fonts and the few drawn widgets of the window: the dark theme of the Soulshale
-//! website (flat surfaces, Inter, large radii, pill buttons, a light pill as the strong element
-//! and violet as the accent).
+//! Colours, fonts and text styles of the window: the theme of the Soulshale website (flat fills,
+//! thin lines, Mona Sans, gold as the one accent), dark and light. The window follows the
+//! system's mode; where the system names none it is dark.
 
+use eframe::egui::epaint::text::{LayoutJob, TextFormat, TextWrapping, VariationCoords};
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Pos2, Rect,
-    Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    self, Align, Color32, FontData, FontDefinitions, FontFamily, FontId, Galley, Pos2, Rect,
+    Stroke, Ui, pos2,
 };
 use std::sync::Arc;
 
-pub const PAGE: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
-pub const BG: Color32 = Color32::from_rgb(0x0b, 0x0b, 0x0d);
-pub const SUNK: Color32 = Color32::from_rgb(0x17, 0x17, 0x1b);
-pub const LINE: Color32 = Color32::from_rgb(0x23, 0x23, 0x28);
-pub const LINE2: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x40);
-pub const FG: Color32 = Color32::from_rgb(0xf5, 0xf5, 0xf7);
-pub const FG2: Color32 = Color32::from_rgb(0xc7, 0xc7, 0xcc);
-pub const FG3: Color32 = Color32::from_rgb(0xa1, 0xa1, 0xa8);
-pub const OK: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
-pub const ACCENT: Color32 = Color32::from_rgb(0x7c, 0x4d, 0xff);
-pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0x8f, 0x66, 0xff);
-pub const ACCENT_FG: Color32 = Color32::from_rgb(0xb9, 0xa1, 0xff);
-pub const ACCENT_SOFT: Color32 = Color32::from_rgb(0x24, 0x1a, 0x4d);
-pub const DANGER: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
-pub const DANGER_SOFT: Color32 = Color32::from_rgb(0x3a, 0x14, 0x17);
-pub const CARD: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x21);
-pub const COLUMN: Color32 = Color32::from_rgb(0x11, 0x11, 0x14);
-pub const BTN_BG: Color32 = FG;
-pub const BTN_BG_HOVER: Color32 = Color32::WHITE;
-pub const BTN_FG: Color32 = Color32::BLACK;
+/// The colours of one mode.
+pub struct Palette {
+    pub bg: Color32,
+    /// Fill of the version field, skeleton rows and banners' base.
+    pub raise: Color32,
+    /// Fill of text fields.
+    pub field: Color32,
+    /// Fill under the pointer and of the chosen branch.
+    pub hover: Color32,
+    /// Fill of the log.
+    pub well: Color32,
+    pub line: Color32,
+    /// Waiting steps and disabled marks.
+    pub line2: Color32,
+    /// Border of fields and buttons.
+    pub control: Color32,
+    pub fg: Color32,
+    pub fg2: Color32,
+    pub fg3: Color32,
+    /// Fill of the main button, the progress and the running step.
+    pub accent: Color32,
+    pub accent_hover: Color32,
+    /// The accent as text, icon or thin line, readable on `bg`.
+    pub accent_fg: Color32,
+    pub on_accent: Color32,
+    pub track: Color32,
+    /// The chosen item of a segmented choice.
+    pub chosen: Color32,
+    pub ok: Color32,
+    pub danger: Color32,
+}
 
-/// Radii of the theme (`--radius-sm`, `--radius-lg`).
-pub const R_SM: f32 = 10.0;
-pub const R_LG: f32 = 18.0;
-const PILL: CornerRadius = CornerRadius::same(255);
+const fn rgb(hex: u32) -> Color32 {
+    Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
 
-pub fn install(ctx: &egui::Context) {
+const DARK: Palette = Palette {
+    bg: rgb(0x0e0e0e),
+    raise: rgb(0x171717),
+    field: rgb(0x1c1c1c),
+    hover: rgb(0x232323),
+    well: rgb(0x0a0a0a),
+    line: rgb(0x2b2b2b),
+    line2: rgb(0x5c5c5c),
+    control: rgb(0x858585),
+    fg: rgb(0xffffff),
+    fg2: rgb(0xc9c9c9),
+    fg3: rgb(0xa3a3a3),
+    accent: rgb(0xe6b04a),
+    accent_hover: rgb(0xdaaf5d),
+    accent_fg: rgb(0xe6b04a),
+    on_accent: rgb(0x171203),
+    track: rgb(0x333333),
+    chosen: rgb(0x474747),
+    ok: rgb(0x6ed5a5),
+    danger: rgb(0xff9191),
+};
+
+const LIGHT: Palette = Palette {
+    bg: rgb(0xfaf8f3),
+    raise: rgb(0xf3f1eb),
+    field: rgb(0xffffff),
+    hover: rgb(0xe8e6e0),
+    well: rgb(0xf3f1eb),
+    line: rgb(0xd0ccc4),
+    line2: rgb(0xafa9a1),
+    control: rgb(0x716d66),
+    fg: rgb(0x221c1d),
+    fg2: rgb(0x484443),
+    fg3: rgb(0x595553),
+    accent: rgb(0xe6b04a),
+    accent_hover: rgb(0xd9a238),
+    accent_fg: rgb(0x7a4900),
+    on_accent: rgb(0x171203),
+    track: rgb(0xdcd8cf),
+    chosen: rgb(0xffffff),
+    ok: rgb(0x076745),
+    danger: rgb(0xa51e2c),
+};
+
+/// The colours of the mode the window is in.
+pub fn colors(ui: &Ui) -> &'static Palette {
+    if ui.visuals().dark_mode {
+        &DARK
+    } else {
+        &LIGHT
+    }
+}
+
+/// Mona Sans, one variable font: (family name, weight, optical size).
+const FACES: [(&str, f32, f32); 4] = [
+    ("regular", 400.0, 16.0),
+    ("medium", 500.0, 16.0),
+    ("semibold", 600.0, 16.0),
+    ("display", 600.0, 32.0),
+];
+
+fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    let font = |bytes: &'static [u8]| Arc::new(FontData::from_static(bytes));
-    fonts.font_data.insert(
-        "inter".into(),
-        font(include_bytes!("../assets/Inter-Regular.ttf")),
-    );
-    fonts.font_data.insert(
-        "inter-md".into(),
-        font(include_bytes!("../assets/Inter-Medium.ttf")),
-    );
-    fonts.font_data.insert(
-        "inter-sb".into(),
-        font(include_bytes!("../assets/Inter-SemiBold.ttf")),
-    );
     let fallback = fonts
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
-    for (name, key) in [("md", "inter-md"), ("sb", "inter-sb")] {
-        let mut list = vec![key.to_string()];
+    for (name, weight, size) in FACES {
+        let mut data = FontData::from_static(include_bytes!("../assets/MonaSans.ttf"));
+        data.tweak.coords = VariationCoords::new([(b"wght", weight), (b"opsz", size)]);
+        fonts.font_data.insert(name.into(), Arc::new(data));
+        let mut list = vec![name.to_owned()];
         list.extend(fallback.iter().cloned());
+        if name == "regular" {
+            fonts
+                .families
+                .insert(FontFamily::Proportional, list.clone());
+        }
         fonts.families.insert(FontFamily::Name(name.into()), list);
     }
-    if let Some(list) = fonts.families.get_mut(&FontFamily::Proportional) {
-        list.insert(0, "inter".into());
-    }
-    ctx.set_fonts(fonts);
+    fonts
+}
 
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = PAGE;
-    v.window_fill = BG;
-    v.extreme_bg_color = BG;
-    v.selection.bg_fill = ACCENT;
-    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-    v.text_cursor.stroke = Stroke::new(1.5, ACCENT_FG);
-    v.override_text_color = Some(FG);
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE2);
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, LINE2);
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    ctx.set_visuals(v);
+pub fn install(ctx: &egui::Context) {
+    ctx.set_fonts(fonts());
+    for (theme, c) in [(egui::Theme::Dark, &DARK), (egui::Theme::Light, &LIGHT)] {
+        let mut v = theme.default_visuals();
+        v.panel_fill = c.bg;
+        v.window_fill = c.raise;
+        v.window_stroke = Stroke::new(1.0, c.control);
+        v.extreme_bg_color = c.field;
+        v.selection.bg_fill = c.accent;
+        v.selection.stroke = Stroke::new(1.0, c.on_accent);
+        v.text_cursor.stroke = Stroke::new(1.5, c.accent_fg);
+        v.override_text_color = Some(c.fg);
+        ctx.set_visuals_of(theme, v);
+    }
     ctx.all_styles_mut(|s| {
-        s.text_styles.insert(egui::TextStyle::Body, f(14.0));
-        s.text_styles.insert(egui::TextStyle::Button, fm(14.0));
-        s.text_styles.insert(egui::TextStyle::Monospace, mono(11.5));
+        s.text_styles.insert(egui::TextStyle::Body, NOTE.font());
+        s.text_styles.insert(egui::TextStyle::Button, NOTE.font());
+        s.text_styles.insert(egui::TextStyle::Monospace, LOG.font());
         s.spacing.scroll.bar_width = 6.0;
     });
 }
 
-pub fn f(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Proportional)
-}
-pub fn fm(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("md".into()))
-}
-pub fn fsb(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("sb".into()))
-}
-pub fn mono(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Monospace)
+/// A text style: size, face, line height and letter spacing, in points.
+#[derive(Clone, Copy)]
+pub struct Type {
+    size: f32,
+    face: &'static str,
+    line: f32,
+    spacing: f32,
 }
 
-pub fn text(ui: &Ui, pos: Pos2, align: Align2, s: &str, font: FontId, color: Color32) -> Rect {
-    ui.painter().text(pos, align, s, font, color)
+const fn ty(size: f32, face: &'static str, line: f32, spacing: f32) -> Type {
+    Type {
+        size,
+        face,
+        line,
+        spacing,
+    }
 }
 
-/// Text cut with an ellipsis to fit `width`.
-pub fn text_fit(
-    ui: &Ui,
-    pos: Pos2,
-    align: Align2,
-    s: &str,
-    font: FontId,
-    color: Color32,
-    width: f32,
-) {
-    let mut job = egui::text::LayoutJob::simple_singleline(s.to_owned(), font, color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
-    let galley = ui.painter().layout_job(job);
+pub const NUMBER: Type = ty(44.0, "display", 48.0, -1.98);
+pub const TITLE: Type = ty(22.0, "display", 26.0, -0.55);
+pub const BRAND: Type = ty(20.0, "display", 30.0, -0.4);
+pub const BODY: Type = ty(16.0, "regular", 24.0, 0.0);
+pub const MEDIUM: Type = ty(16.0, "medium", 24.0, 0.0);
+pub const STRONG: Type = ty(16.0, "semibold", 24.0, 0.0);
+pub const LABEL: Type = ty(15.0, "semibold", 22.0, 0.0);
+pub const FOLD: Type = ty(15.0, "regular", 22.0, 0.0);
+pub const NOTE: Type = ty(14.0, "regular", 21.0, 0.0);
+pub const STEP: Type = ty(13.0, "regular", 20.0, 0.0);
+pub const STEP_NOW: Type = ty(13.0, "semibold", 20.0, 0.0);
+pub const CODE: Type = ty(14.0, MONO, 21.0, 0.0);
+pub const LOG: Type = ty(12.5, MONO, 20.0, 0.0);
+const MONO: &str = "mono";
+
+impl Type {
+    pub fn font(self) -> FontId {
+        let family = if self.face == MONO {
+            FontFamily::Monospace
+        } else {
+            FontFamily::Name(self.face.into())
+        };
+        FontId::new(self.size, family)
+    }
+
+    fn format(self, color: Color32) -> TextFormat {
+        TextFormat {
+            font_id: self.font(),
+            line_height: Some(self.line),
+            extra_letter_spacing: self.spacing,
+            color,
+            valign: Align::Center,
+            ..TextFormat::default()
+        }
+    }
+}
+
+/// A piece of text in one style and colour.
+pub type Span<'a> = (&'a str, Type, Color32);
+
+fn job(spans: &[Span]) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    for (s, t, color) in spans {
+        job.append(s, 0.0, t.format(*color));
+    }
+    job
+}
+
+/// One line of text, cut with an ellipsis at `width`.
+pub fn line(ui: &Ui, spans: &[Span], width: f32) -> Arc<Galley> {
+    let mut job = job(spans);
+    job.wrap = TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
+/// Draws one line of text, cut with an ellipsis at `width`, at `pos` (`align` says which point of
+/// it that is); returns its place.
+pub fn text(ui: &Ui, pos: Pos2, align: egui::Align2, span: Span, width: f32) -> Rect {
+    let galley = line(ui, &[span], width);
     let rect = align.anchor_size(pos, galley.size());
-    ui.painter().galley(rect.min, galley, color);
+    ui.painter().galley(rect.min, galley, span.2);
+    rect
 }
 
-/// Wrapped text; returns its height.
-pub fn wrap(ui: &Ui, pos: Pos2, width: f32, s: &str, font: FontId, color: Color32) -> f32 {
-    let galley = ui.painter().layout(s.to_owned(), font, color, width);
-    let h = galley.size().y;
-    ui.painter().galley(pos, galley, color);
-    h
-}
-
-pub fn card(ui: &Ui, rect: Rect) {
-    ui.painter()
-        .rect(rect, R_LG, BG, Stroke::new(1.0, LINE), StrokeKind::Inside);
-}
-
-pub fn tinted_card(ui: &Ui, rect: Rect, ok: bool) {
-    let (fill, line) = if ok {
-        (OK.gamma_multiply(0.08), OK.gamma_multiply(0.35))
-    } else {
-        (DANGER_SOFT, DANGER.gamma_multiply(0.45))
+/// Draws wrapped text into the column from `x` with `width` at `y`; returns its height. Nothing
+/// is cut: a path or address longer than a line breaks inside.
+pub fn wrapped(ui: &Ui, (x, y, width): (f32, f32, f32), align: Align, spans: &[Span]) -> f32 {
+    let mut job = job(spans);
+    job.wrap.max_width = width;
+    job.halign = align;
+    let galley = ui.painter().layout_job(job);
+    let left = match align {
+        Align::Min => x,
+        Align::Center => x + width / 2.0,
+        Align::Max => x + width,
     };
-    ui.painter()
-        .rect(rect, R_LG, fill, Stroke::new(1.0, line), StrokeKind::Inside);
-}
-
-pub fn check(ui: &Ui, c: Pos2, s: f32, color: Color32) {
-    ui.painter().line(
-        vec![
-            c + vec2(-0.45, 0.0) * s,
-            c + vec2(-0.12, 0.33) * s,
-            c + vec2(0.48, -0.35) * s,
-        ],
-        Stroke::new(s * 0.16, color),
-    );
-}
-
-pub fn cross(ui: &Ui, c: Pos2, s: f32, color: Color32) {
-    let st = Stroke::new(s * 0.16, color);
-    ui.painter()
-        .line_segment([c + vec2(-0.35, -0.35) * s, c + vec2(0.35, 0.35) * s], st);
-    ui.painter()
-        .line_segment([c + vec2(0.35, -0.35) * s, c + vec2(-0.35, 0.35) * s], st);
-}
-
-pub fn chevron(ui: &Ui, c: Pos2, s: f32, color: Color32, up: bool) {
-    let d = if up { -1.0 } else { 1.0 };
-    ui.painter().line(
-        vec![
-            c + vec2(-0.5, -0.25 * d) * s,
-            c + vec2(0.0, 0.25 * d) * s,
-            c + vec2(0.5, -0.25 * d) * s,
-        ],
-        Stroke::new(1.6, color),
-    );
-}
-
-pub fn chevron_right(ui: &Ui, c: Pos2, s: f32, color: Color32) {
-    ui.painter().line(
-        vec![
-            c + vec2(-0.25, -0.5) * s,
-            c + vec2(0.25, 0.0) * s,
-            c + vec2(-0.25, 0.5) * s,
-        ],
-        Stroke::new(1.6, color),
-    );
-}
-
-pub fn branch_icon(ui: &Ui, c: Pos2, color: Color32) {
-    let st = Stroke::new(1.6, color);
-    let p = ui.painter();
-    p.circle_stroke(c + vec2(-4.0, -6.0), 2.2, st);
-    p.circle_stroke(c + vec2(-4.0, 6.0), 2.2, st);
-    p.circle_stroke(c + vec2(4.5, -3.0), 2.2, st);
-    p.line_segment([c + vec2(-4.0, -3.8), c + vec2(-4.0, 3.8)], st);
-    p.line(
-        vec![c + vec2(4.5, -0.8), c + vec2(4.5, 1.0), c + vec2(-3.0, 4.2)],
-        st,
-    );
-}
-
-pub fn folder_icon(ui: &Ui, c: Pos2, color: Color32) {
-    ui.painter().line(
-        vec![
-            c + vec2(-7.5, -5.0),
-            c + vec2(-2.5, -5.0),
-            c + vec2(-0.5, -3.0),
-            c + vec2(7.5, -3.0),
-            c + vec2(7.5, 5.5),
-            c + vec2(-7.5, 5.5),
-            c + vec2(-7.5, -5.0),
-        ],
-        Stroke::new(1.6, color),
-    );
-}
-
-pub fn search_icon(ui: &Ui, c: Pos2, color: Color32) {
-    let st = Stroke::new(1.6, color);
-    ui.painter().circle_stroke(c + vec2(-1.0, -1.0), 5.0, st);
-    ui.painter()
-        .line_segment([c + vec2(2.8, 2.8), c + vec2(6.5, 6.5)], st);
-}
-
-fn arc(ui: &Ui, c: Pos2, r: f32, from: f32, to: f32, stroke: Stroke) {
-    let pts: Vec<Pos2> = (0..=24)
-        .map(|i| {
-            let a = (from + (to - from) * i as f32 / 24.0).to_radians();
-            c + vec2(a.cos(), a.sin()) * r
-        })
-        .collect();
-    ui.painter().line(pts, stroke);
+    let height = galley.size().y;
+    ui.painter().galley(pos2(left, y), galley, colors(ui).fg);
+    height
 }
 
 /// State of a step or tool.
@@ -236,325 +258,4 @@ pub enum St {
     Done,
     Skip,
     Fail,
-}
-
-pub fn state_icon(ui: &Ui, c: Pos2, st: St) {
-    let p = ui.painter();
-    match st {
-        St::Done => {
-            p.circle_filled(c, 10.0, OK.gamma_multiply(0.18));
-            check(ui, c, 11.0, OK);
-        }
-        St::Run => {
-            p.circle_stroke(c, 8.0, Stroke::new(2.2, LINE2));
-            let t = ui.input(|i| i.time) as f32 * 360.0;
-            arc(ui, c, 8.0, t, t + 210.0, Stroke::new(2.4, ACCENT_FG));
-            ui.ctx().request_repaint();
-        }
-        St::Wait => {
-            p.circle_stroke(c, 8.0, Stroke::new(1.5, LINE2));
-        }
-        St::Skip => {
-            p.circle_stroke(c, 8.0, Stroke::new(1.5, LINE));
-            p.line_segment(
-                [c + vec2(-3.5, 0.0), c + vec2(3.5, 0.0)],
-                Stroke::new(1.5, LINE2),
-            );
-        }
-        St::Fail => {
-            p.circle_filled(c, 10.0, DANGER_SOFT);
-            cross(ui, c, 10.0, DANGER);
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Btn {
-    Primary,
-    Secondary,
-}
-
-pub fn pill(ui: &mut Ui, label: &str, kind: Btn, rect: Rect, enabled: bool) -> Response {
-    let resp = ui.allocate_rect(
-        rect,
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    let hover = enabled && resp.hovered();
-    let (fill, stroke, color) = match kind {
-        Btn::Primary => (
-            if hover { BTN_BG_HOVER } else { BTN_BG },
-            Stroke::NONE,
-            BTN_FG,
-        ),
-        Btn::Secondary => (if hover { SUNK } else { CARD }, Stroke::new(1.0, LINE2), FG),
-    };
-    let alpha = if enabled { 1.0 } else { 0.4 };
-    ui.painter().rect(
-        rect,
-        PILL,
-        fill.gamma_multiply(alpha),
-        stroke,
-        StrokeKind::Inside,
-    );
-    let font = if kind == Btn::Primary {
-        fsb(14.0)
-    } else {
-        fm(14.0)
-    };
-    text(
-        ui,
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        font,
-        color.gamma_multiply(alpha),
-    );
-    if hover {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
-}
-
-/// The frame of a field (`--bg` with a `--line-2` ring, the accent ring when focused or open).
-pub fn field_frame(ui: &Ui, rect: Rect, active: bool, hovered: bool) {
-    let ring = if active {
-        ACCENT
-    } else if hovered {
-        FG3.gamma_multiply(0.6)
-    } else {
-        LINE2
-    };
-    ui.painter()
-        .rect(rect, R_SM, BG, Stroke::new(1.0, ring), StrokeKind::Inside);
-}
-
-/// An Off/On choice at the right end of `row`; returns the new value when it was changed.
-pub fn on_off(ui: &mut Ui, row: Rect, on: bool, enabled: bool) -> Option<bool> {
-    let r = Rect::from_min_size(
-        pos2(row.right() - 120.0, row.center().y - 15.0),
-        vec2(120.0, 30.0),
-    );
-    segmented(ui, r, &["Off", "On"], usize::from(on), enabled)
-        .map(|i| i == 1)
-        .filter(|v| *v != on)
-}
-
-/// A segmented choice (dark track, the chosen item a light pill); returns the clicked index.
-pub fn segmented(
-    ui: &mut Ui,
-    rect: Rect,
-    items: &[&str],
-    sel: usize,
-    enabled: bool,
-) -> Option<usize> {
-    ui.painter().rect_filled(rect, PILL, SUNK);
-    let widths = segment_widths(ui, rect.width(), items);
-    let alpha = if enabled { 1.0 } else { 0.4 };
-    let mut clicked = None;
-    let mut left = rect.left();
-    for (i, it) in items.iter().enumerate() {
-        let w = widths[i];
-        let cell = Rect::from_min_size(pos2(left, rect.top()), vec2(w, rect.height()));
-        left += w;
-        let resp = ui.allocate_rect(
-            cell,
-            if enabled {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
-        );
-        let r = cell.shrink(3.0);
-        if i == sel {
-            ui.painter()
-                .rect_filled(r, PILL, BTN_BG.gamma_multiply(alpha));
-            text_fit(
-                ui,
-                r.center(),
-                Align2::CENTER_CENTER,
-                it,
-                fsb(13.0),
-                BTN_FG,
-                r.width() - 12.0,
-            );
-        } else {
-            let color = if enabled && resp.hovered() { FG } else { FG2 };
-            text_fit(
-                ui,
-                r.center(),
-                Align2::CENTER_CENTER,
-                it,
-                fm(13.0),
-                color.gamma_multiply(alpha),
-                r.width() - 12.0,
-            );
-        }
-        if enabled && resp.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if enabled && resp.clicked() {
-            clicked = Some(i);
-        }
-    }
-    clicked
-}
-
-/// Equal cells; if a label does not fit its cell, each gets its label's width and an equal share
-/// of the rest.
-fn segment_widths(ui: &Ui, total: f32, items: &[&str]) -> Vec<f32> {
-    let n = items.len().max(1) as f32;
-    let text: Vec<f32> = items
-        .iter()
-        .map(|it| {
-            ui.painter()
-                .layout_no_wrap((*it).to_owned(), fsb(13.0), FG)
-                .size()
-                .x
-                + 18.0
-        })
-        .collect();
-    let equal = total / n;
-    let sum: f32 = text.iter().sum();
-    if text.iter().all(|t| *t <= equal) || sum >= total {
-        return vec![equal; items.len()];
-    }
-    let share = (total - sum) / n;
-    text.iter().map(|t| t + share).collect()
-}
-
-pub fn progress(ui: &Ui, rect: Rect, frac: f32) {
-    ui.painter().rect_filled(rect, PILL, SUNK);
-    let w = (rect.width() * frac.clamp(0.0, 1.0)).max(rect.height());
-    ui.painter().rect_filled(
-        Rect::from_min_size(rect.min, vec2(w, rect.height())),
-        PILL,
-        ACCENT,
-    );
-}
-
-pub fn badge(ui: &Ui, right_center: Pos2, s: &str, fg: Color32, bg: Color32) -> Rect {
-    let galley = ui.painter().layout_no_wrap(s.to_owned(), fm(11.5), fg);
-    let size = vec2(galley.size().x + 16.0, 20.0);
-    let rect = Rect::from_min_size(pos2(right_center.x - size.x, right_center.y - 10.0), size);
-    ui.painter().rect_filled(rect, PILL, bg);
-    ui.painter().galley(
-        pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        fg,
-    );
-    rect
-}
-
-/// A clickable text link; returns whether it was clicked.
-pub fn link(ui: &mut Ui, pos: Pos2, align: Align2, s: &str, enabled: bool) -> bool {
-    // The colour is given when painting (hover, disabled).
-    let galley = ui
-        .painter()
-        .layout_no_wrap(s.to_owned(), fm(13.0), Color32::PLACEHOLDER);
-    let rect = align.anchor_size(pos, galley.size());
-    let resp = ui.allocate_rect(
-        rect.expand(4.0),
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    let color = if !enabled {
-        ACCENT_FG.gamma_multiply(0.4)
-    } else if resp.hovered() {
-        ACCENT_HOVER.lerp_to_gamma(Color32::WHITE, 0.5)
-    } else {
-        ACCENT_FG
-    };
-    ui.painter().galley(rect.min, galley, color);
-    if enabled && resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    enabled && resp.clicked()
-}
-
-/// A quiet link (grey, small, cut to `width`); returns whether it was clicked.
-pub fn link_fit(ui: &mut Ui, pos: Pos2, align: Align2, s: &str, width: f32, enabled: bool) -> bool {
-    let mut job =
-        egui::text::LayoutJob::simple_singleline(s.to_owned(), f(12.0), Color32::PLACEHOLDER);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
-    let galley = ui.painter().layout_job(job);
-    let rect = align.anchor_size(pos, galley.size());
-    let resp = ui.allocate_rect(
-        rect.expand(3.0),
-        if enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
-    let color = if enabled && resp.hovered() { FG } else { FG3 };
-    ui.painter().galley(rect.min, galley, color);
-    if enabled && resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    enabled && resp.clicked()
-}
-
-/// A warning triangle with an exclamation mark around `c`.
-pub fn warning_icon(ui: &Ui, c: Pos2, color: Color32) {
-    let p = ui.painter();
-    let pts = vec![
-        c + vec2(0.0, -10.0),
-        c + vec2(11.0, 9.0),
-        c + vec2(-11.0, 9.0),
-    ];
-    p.add(egui::Shape::closed_line(pts, Stroke::new(1.8, color)));
-    p.line_segment(
-        [c + vec2(0.0, -3.5), c + vec2(0.0, 2.5)],
-        Stroke::new(2.0, color),
-    );
-    p.circle_filled(c + vec2(0.0, 5.8), 1.2, color);
-}
-
-/// A gear (Settings) around `c`.
-pub fn gear_icon(ui: &Ui, c: Pos2, color: Color32) {
-    let p = ui.painter();
-    let stroke = Stroke::new(1.6, color);
-    for i in 0..8 {
-        let a = i as f32 * std::f32::consts::TAU / 8.0;
-        let d = vec2(a.cos(), a.sin());
-        p.line_segment([c + d * 6.0, c + d * 8.6], Stroke::new(2.6, color));
-    }
-    p.circle_stroke(c, 6.0, stroke);
-    p.circle_stroke(c, 2.4, stroke);
-}
-
-/// A text field without a frame of its own, for a rect inside a drawn field frame.
-pub fn text_field(
-    ui: &mut Ui,
-    rect: Rect,
-    id: egui::Id,
-    value: &mut String,
-    hint: &str,
-    font: FontId,
-    enabled: bool,
-) -> Response {
-    let inner = Rect::from_min_max(
-        pos2(rect.left() + 12.0, rect.top()),
-        pos2(rect.right() - 12.0, rect.bottom()),
-    );
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(inner)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    let edit = egui::TextEdit::singleline(value)
-        .id(id)
-        .frame(egui::Frame::NONE)
-        .hint_text(egui::RichText::new(hint).color(FG3))
-        .font(font)
-        .text_color(FG)
-        .desired_width(inner.width());
-    child.add_enabled(enabled, edit)
 }

@@ -8,6 +8,6 @@ not approved by, associated with or endorsed by Mojang or Microsoft.
 
 Third-party software
 --------------------
-- The app ships the Inter font (https://rsms.me/inter, Copyright (c) 2016 The Inter Project
-  Authors, SIL Open Font License 1.1; assets/Inter-LICENSE.txt) inside its binary.
+- The app ships the Mona Sans font (https://github.com/github/mona-sans, Copyright 2022 The Mona
+  Sans Project Authors, SIL Open Font License 1.1; assets/MonaSans-OFL.txt) inside its binary.
 - Its Rust dependencies are listed in Cargo.lock.

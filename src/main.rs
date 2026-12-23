@@ -7,6 +7,7 @@ mod app;
 mod estimate;
 mod fit;
 mod fsx;
+mod icons;
 mod layer;
 mod net;
 mod proc;
@@ -18,17 +19,18 @@ mod source;
 mod theme;
 mod tools;
 mod view;
+mod widgets;
 mod worker;
 
 use eframe::egui;
 
 /// The project's logo (assets/logo.svg).
-const LOGO_SVG: &[u8] = include_bytes!("../assets/logo.svg");
+pub const LOGO_SVG: &[u8] = include_bytes!("../assets/logo.svg");
 
-/// The logo rendered at `px` × `px`: premultiplied RGBA.
-fn logo_pixels(px: u32) -> Option<resvg::tiny_skia::Pixmap> {
+/// An SVG rendered at `px` × `px`: premultiplied RGBA.
+fn svg_pixels(svg: &[u8], px: u32) -> Option<resvg::tiny_skia::Pixmap> {
     let tree = resvg::usvg::Tree::from_data(
-        LOGO_SVG,
+        svg,
         &resvg::usvg::Options::default(),
         &resvg::usvg::Resolvers::default(),
     )
@@ -43,15 +45,15 @@ fn logo_pixels(px: u32) -> Option<resvg::tiny_skia::Pixmap> {
     Some(pixmap)
 }
 
-pub fn logo_image(px: u32) -> egui::ColorImage {
-    match logo_pixels(px) {
+pub fn svg_image(svg: &[u8], px: u32) -> egui::ColorImage {
+    match svg_pixels(svg, px) {
         Some(p) => egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], p.data()),
         None => egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT),
     }
 }
 
 fn icon() -> egui::IconData {
-    let Some(p) = logo_pixels(256) else {
+    let Some(p) = svg_pixels(LOGO_SVG, 256) else {
         return egui::IconData::default();
     };
     let rgba = p
@@ -78,7 +80,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Soulshale Builder")
             .with_app_id("soulshale-builder")
-            .with_inner_size([app::WIDTH, 640.0])
+            .with_inner_size([app::WIDTH, app::MIN_HEIGHT])
             .with_resizable(false)
             .with_maximize_button(false)
             .with_icon(icon()),

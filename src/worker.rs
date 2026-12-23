@@ -36,6 +36,17 @@ impl Profile {
         }
     }
 
+    /// The words below the choice in the window.
+    pub fn note(self) -> &'static str {
+        match self {
+            Profile::Release => {
+                "Release: the same as the published builds, takes longest to build."
+            }
+            Profile::Fast => "Fast: nearly the speed of a release, built much sooner.",
+            Profile::Debug => "Debug: for finding errors, the server runs slowly.",
+        }
+    }
+
     fn args(self) -> &'static [&'static str] {
         match self {
             Profile::Release => &["--release"],
@@ -219,25 +230,12 @@ fn steps(job: &Job, rep: &Reporter, base: &Path) -> StepResult<Summary> {
     };
     summary.version = proc::output_line(&binary, &["--version"]).unwrap_or_default();
     crate::running::make_way(rep, &job.target)?;
-    let (name, backup) = place_server(&binary, &job.target, job.keep_backup)?;
-    summary
-        .placed
-        .push((name, job.target.display().to_string()));
-    summary.backup = backup;
+    summary.backup = place_server(&binary, &job.target, job.keep_backup)?;
     summary.binary = job.target.join(tools::exe("soulshale"));
     summary.built = format!("{rev}@{}", short(&sha));
     if let Some(dir) = package {
         layer::install(&dir, &job.target)?;
-        let repo = if job.layer_repo.official {
-            "Open Bukkit Layer".to_owned()
-        } else {
-            job.layer_repo.label()
-        };
-        summary.placed.push((
-            format!("{repo} {layer_name}"),
-            "plugins/openbukkit/".to_owned(),
-        ));
-        summary.built = format!("{} + layer {layer_name}", summary.built);
+        summary.built = format!("{} with layer {layer_name}", summary.built);
     }
     rep.step(StepId::Install, St::Done);
     Ok(summary)
@@ -385,8 +383,8 @@ fn link_share(profile: Profile) -> f32 {
     }
 }
 
-/// What the header shows instead of a time when no earlier build of this kind is known.
-const FIRST_BUILD: &str = "First build · several minutes";
+/// What the window shows instead of a time when no earlier build of this kind is known.
+const FIRST_BUILD: &str = "First build, this takes several minutes";
 
 /// Builds the server; returns the binary and the record of the compile for later estimates.
 fn compile(
@@ -407,7 +405,7 @@ fn compile(
         let lock = std::fs::read_to_string(src.join("Cargo.lock")).unwrap_or_default();
         (hint.max(lock.matches("[[package]]").count()), 0)
     });
-    let approx = if counted.is_some() { "" } else { "~" };
+    let approx = if counted.is_some() { "" } else { "about " };
     let warm_guess = src
         .join("target")
         .join(job.profile.dir())
@@ -438,7 +436,8 @@ fn compile(
         &["--message-format", "json-render-diagnostics"],
     );
     let started = Instant::now();
-    let mut current = String::new();
+    let parts = |done: usize| format!("The server, {done} of {approx}{total} parts");
+    rep.status(&parts(0));
     let mut errors: Vec<String> = Vec::new();
     let mut tail: Vec<String> = Vec::new();
     let ran = proc::run(rep, cmd, "cargo", |kind, line| {
@@ -453,19 +452,12 @@ fn compile(
                 let secs = started.elapsed().as_secs_f32();
                 let frac = meter.unit(own, binary, fresh, secs);
                 rep.frac(from + (to - from) * frac.min(0.98));
-                rep.status(&format!("{current} ({} / {approx}{total})", meter.seen()));
+                rep.status(&parts(meter.seen()));
                 show_eta(&meter);
             }
             return false;
         }
         let l = line.trim();
-        if let Some(rest) = l.strip_prefix("Compiling ") {
-            current = format!(
-                "Compiling {}",
-                rest.split_whitespace().next().unwrap_or(rest)
-            );
-            rep.status(&format!("{current} ({} / {approx}{total})", meter.seen()));
-        }
         if (l.starts_with("error") || l.starts_with("-->")) && errors.len() < 6 {
             errors.push(l.to_owned());
         }
@@ -574,7 +566,7 @@ fn place_server(
     binary: &Path,
     target: &Path,
     keep_backup: bool,
-) -> Result<(String, Option<String>), Failure> {
+) -> Result<Option<String>, Failure> {
     let name = tools::exe("soulshale");
     let dest = target.join(&name);
     let tmp = target.join(format!("{name}.new"));
@@ -604,5 +596,5 @@ fn place_server(
         }
     }
     std::fs::rename(&tmp, &dest).map_err(|e| crate::fsx::io_failure("write", &dest, &e))?;
-    Ok((name, backup))
+    Ok(backup)
 }

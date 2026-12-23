@@ -79,6 +79,6 @@ are in [`check.yml`](.github/workflows/check.yml). Releases, signing and how to 
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app's font is Inter (SIL Open
-Font License 1.1, [assets/Inter-LICENSE.txt](assets/Inter-LICENSE.txt)). Security problems:
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The app's font is Mona Sans (SIL Open
+Font License 1.1, [assets/MonaSans-OFL.txt](assets/MonaSans-OFL.txt)). Security problems:
 [SECURITY.md](SECURITY.md).
