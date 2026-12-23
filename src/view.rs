@@ -262,7 +262,7 @@ fn setup(app: &mut App, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         ui,
         pos2(x, ny),
         Align2::LEFT_CENTER,
-        "No admin rights needed; all in your user folder.",
+        "A build needs about 10 GB of disk space.",
         f(11.5),
         FG3,
     );
